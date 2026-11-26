@@ -5,5 +5,4 @@ export const analyticsAPI = {
     getPeakHours: ({ signal, ...params }) => axiosInstance.get('/analytics/peak-hours/', { params, signal }),
     getStats: ({ signal, ...params }) => axiosInstance.get('/analytics/stats/', { params, signal }),
     getCalls: ({ signal, ...params }) => axiosInstance.get('/analytics/calls/', { params, signal }),
-    getLeads: ({ signal, ...params }) => axiosInstance.get('/analytics/leads/', { params, signal }),
 };

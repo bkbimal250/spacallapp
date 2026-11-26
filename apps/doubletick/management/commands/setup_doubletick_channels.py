@@ -1,3 +1,5 @@
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 from django.core.management.base import BaseCommand
 
 from apps.doubletick.channel_setup import setup_default_channels
@@ -10,6 +12,7 @@ class Command(BaseCommand):
         parser.add_argument("--dry-run", action="store_true", help="Show changes without writing to the database.")
         parser.add_argument("--only-missing", action="store_true", help="Create missing channels only; do not update existing records.")
 
+    @require_feature(doubletick_enabled, command=True)
     def handle(self, *args, **options):
         dry_run = options["dry_run"]
         only_missing = options["only_missing"]

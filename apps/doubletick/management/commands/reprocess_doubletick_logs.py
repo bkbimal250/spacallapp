@@ -1,3 +1,5 @@
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 from django.core.management.base import BaseCommand
 
 from apps.doubletick.models import DoubleTickWebhookLog
@@ -10,6 +12,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--only-unlinked", action="store_true", help="Only process logs without a linked conversation, lead, or message.")
 
+    @require_feature(doubletick_enabled, command=True)
     def handle(self, *args, **options):
         counts = {"scanned": 0, "created": 0, "skipped": 0, "errors": 0}
         queryset = DoubleTickWebhookLog.objects.order_by("created_at")

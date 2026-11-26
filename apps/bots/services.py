@@ -1,3 +1,5 @@
+from apps.common.feature_flags import bot_automation_enabled
+from apps.common.retired_features import require_feature
 import json
 import logging
 import re
@@ -104,12 +106,14 @@ class DoubleTickOutboundService:
     """Reusable DoubleTick sender that always records the local message first."""
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def _url(endpoint_setting, default_endpoint):
         base_url = getattr(settings, "DOUBLETICK_BASE_URL", "https://public.doubletick.io").rstrip("/")
         endpoint = getattr(settings, endpoint_setting, default_endpoint)
         return endpoint if str(endpoint).startswith(("http://", "https://")) else f"{base_url}/{str(endpoint).lstrip('/')}"
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def save_outbound_message(to, from_waba, text, lead=None, conversation=None, origin="bot", message_type="text", interactive_payload=None, raw_payload=None):
         conversation = conversation or (lead.conversation if lead else None)
         customer = conversation.customer if conversation else (lead.customer if lead else None)
@@ -135,6 +139,7 @@ class DoubleTickOutboundService:
         )
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def _post(url, payload):
         if not getattr(settings, "DOUBLETICK_API_KEY", ""):
             return {"configured": False, "body": "", "status_code": None}
@@ -148,6 +153,7 @@ class DoubleTickOutboundService:
             return {"configured": True, "status_code": response.status, "body": response.read().decode("utf-8")}
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def _finish_message(message, response):
         if not response.get("configured"):
             message.raw_payload = response
@@ -169,6 +175,7 @@ class DoubleTickOutboundService:
         return message
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def handle_api_error(message, exc):
         message.status = DoubleTickMessage.Status.FAILED
         message.failed_at = timezone.now()
@@ -177,6 +184,7 @@ class DoubleTickOutboundService:
         return message
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def send_text(to, from_waba, text, lead=None, conversation=None, origin="bot"):
         message = DoubleTickOutboundService.save_outbound_message(to, from_waba, text, lead, conversation, origin, "text")
         payload = {"to": _digits_only(to), "message": text, "messageType": "TEXT"}
@@ -191,6 +199,7 @@ class DoubleTickOutboundService:
             return DoubleTickOutboundService.handle_api_error(message, exc)
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def send_interactive_buttons(to, from_waba, body, buttons, lead=None, conversation=None):
         payload = {"to": _digits_only(to), "body": body, "buttons": buttons, "messageType": "INTERACTIVE_BUTTONS"}
         if from_waba:
@@ -207,6 +216,7 @@ class DoubleTickOutboundService:
             return DoubleTickOutboundService.handle_api_error(message, exc)
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def send_interactive_list(to, from_waba, header, body, sections, button_text="Select", lead=None, conversation=None):
         payload = {
             "to": _digits_only(to),
@@ -230,6 +240,7 @@ class DoubleTickOutboundService:
             return DoubleTickOutboundService.handle_api_error(message, exc)
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def send_template(to, from_waba, template_name, language, variables, lead=None, conversation=None):
         payload = {"to": _digits_only(to), "templateName": template_name, "language": language, "variables": variables or {}}
         if from_waba:
@@ -250,6 +261,7 @@ class DynamicLocationService:
     PAGE_SIZE = 9
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def cities(search="", state="", limit=None):
         qs = Branch.objects.filter(is_active=True, is_deleted=False).exclude(city="")
         if state:
@@ -260,6 +272,7 @@ class DynamicLocationService:
         return list(qs[: limit or 200])
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def areas(city="", search="", limit=None):
         area_names = []
         if city:
@@ -277,6 +290,7 @@ class DynamicLocationService:
         return [{"area": item} for item in unique[: limit or 200]]
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def branches(city="", area="", limit=None):
         qs = Branch.objects.filter(is_active=True, is_deleted=False)
         if city:
@@ -286,6 +300,7 @@ class DynamicLocationService:
         return list(qs.order_by("spa_name")[: limit or 200])
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def paginate_options(items, label_key, value_key=None, page=1):
         page = max(int(page or 1), 1)
         start = (page - 1) * DynamicLocationService.PAGE_SIZE
@@ -301,6 +316,7 @@ class DynamicLocationService:
         return rows
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def match_area(text, city=""):
         if _is_generic_text(text):
             return None, 0
@@ -326,6 +342,7 @@ class DynamicLocationService:
 
 class BotEngine:
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def ensure_default_booking_bot():
         bot, _ = Bot.objects.get_or_create(
             slug="default-booking-bot",
@@ -355,6 +372,7 @@ class BotEngine:
         return bot, flow
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def find_bot(conversation, lead=None, message=None):
         channel = conversation.channel if conversation else None
         source = getattr(lead, "source_ad", "") if lead else ""
@@ -389,6 +407,7 @@ class BotEngine:
         return bot
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def get_flow(bot):
         flow = bot.flows.filter(is_active=True, is_published=True).order_by("-version").first()
         if not flow:
@@ -396,10 +415,12 @@ class BotEngine:
         return flow
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def get_start_node(flow):
         return flow.nodes.filter(is_active=True, node_type=BotNode.NodeType.START).order_by("order").first() or flow.nodes.filter(is_active=True).order_by("order").first()
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def get_or_create_session(conversation, lead, message):
         bot = BotEngine.find_bot(conversation, lead, message)
         flow = BotEngine.get_flow(bot)
@@ -428,14 +449,17 @@ class BotEngine:
         return session, created
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def _recipient(conversation):
         return conversation.customer.normalized_phone or normalize_phone(conversation.customer.phone_number) or conversation.customer.phone_number
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def _from_waba(conversation):
         return conversation.channel.waba_number if conversation.channel else getattr(settings, "DOUBLETICK_SEND_FROM_WABA_NUMBER", "")
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def _log(session, node, message, status=BotExecutionLog.Status.STARTED, outbound=None, event="", error="", metadata=None):
         key = BotEngine.idempotency_key(session, node, message)
         log, _ = BotExecutionLog.objects.get_or_create(
@@ -456,16 +480,19 @@ class BotEngine:
         return log
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def idempotency_key(session, node, message):
         message_key = getattr(message, "dt_message_id", "") or getattr(message, "message_id", "") or str(getattr(message, "id", ""))
         return f"{session.id}:{getattr(node, 'id', 'none')}:{message_key}"
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def already_replied(session, node, message):
         key = BotEngine.idempotency_key(session, node, message)
         return BotExecutionLog.objects.filter(idempotency_key=key, status__in=[BotExecutionLog.Status.SENT, BotExecutionLog.Status.SKIPPED]).exists()
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def handle_incoming_message(conversation, lead, message):
         if not message or message.direction != DoubleTickMessage.Direction.INBOUND:
             return None
@@ -487,6 +514,7 @@ class BotEngine:
             return None
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def process_customer_reply(session, message):
         text = message.text or ""
         payload = message.interactive_payload or {}
@@ -522,6 +550,7 @@ class BotEngine:
             session.save(update_fields=["intent", "updated_at"])
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def apply_option(session, option, text):
         data = option.metadata or {}
         if data.get("city"):
@@ -534,11 +563,13 @@ class BotEngine:
             session.intent = data["intent"]
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def set_variable(session, key, value):
         session.variables[key] = value
         BotSessionVariable.objects.update_or_create(session=session, key=key, defaults={"value": {"value": value}})
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def select_city(session, text):
         value = text.replace("city:", "", 1).strip()
         cities = DynamicLocationService.cities(search=value, limit=5)
@@ -553,6 +584,7 @@ class BotEngine:
         return False
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def select_area(session, text):
         value = text.replace("area:", "", 1).strip()
         matched_area, confidence = DynamicLocationService.match_area(value, session.selected_city)
@@ -591,6 +623,7 @@ class BotEngine:
         return False
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def select_branch(session, text):
         value = text.replace("branch:", "", 1).strip()
         branch = None
@@ -613,6 +646,7 @@ class BotEngine:
         return False
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     @transaction.atomic
     def assign_lead_to_branch(session, branch):
         lead = session.lead
@@ -640,6 +674,7 @@ class BotEngine:
         return lead
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def mark_fallback(session, reason):
         session.fallback_count += 1
         if session.conversation:
@@ -657,6 +692,7 @@ class BotEngine:
         session.save()
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def run_current_node(session, incoming_message, created=False):
         node = session.current_node or BotEngine.get_start_node(session.flow)
         if not node:
@@ -705,6 +741,7 @@ class BotEngine:
         return session
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def send_node_text(session, node, incoming_message, text):
         outbound = DoubleTickOutboundService.send_text(
             BotEngine._recipient(session.conversation),
@@ -720,6 +757,7 @@ class BotEngine:
         return outbound, log
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def _send_list(session, node, incoming_message, header, body, rows):
         outbound = DoubleTickOutboundService.send_interactive_list(
             BotEngine._recipient(session.conversation),
@@ -737,6 +775,7 @@ class BotEngine:
         return outbound
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def send_city_options(session, node, incoming_message):
         page = session.variables.get("page", 1)
         cities = DynamicLocationService.cities(state=session.selected_state)
@@ -744,6 +783,7 @@ class BotEngine:
         return BotEngine._send_list(session, node, incoming_message, "Select City", node.message_text or "Please select your city.", rows)
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def send_area_options(session, node, incoming_message):
         page = session.variables.get("page", 1)
         areas = DynamicLocationService.areas(city=session.selected_city)
@@ -751,6 +791,7 @@ class BotEngine:
         return BotEngine._send_list(session, node, incoming_message, "Select Area", node.message_text or "Please select your area.", rows)
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def send_branch_options(session, node, incoming_message):
         branches = DynamicLocationService.branches(session.selected_city, session.selected_area)
         if len(branches) == 1:
@@ -763,6 +804,7 @@ class BotEngine:
         return BotEngine._send_list(session, node, incoming_message, "Select Branch", node.message_text or "Please select your preferred branch.", rows)
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def run_job_handover(session, incoming_message):
         session.intent = "job_inquiry"
         session.status = BotSession.Status.HANDED_OVER
@@ -779,6 +821,7 @@ class BotEngine:
         return session
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def run_api_call(session, node):
         integration_id = node.config.get("integration_id")
         integration = BotIntegration.objects.filter(id=integration_id, is_active=True).first() if integration_id else None
@@ -802,6 +845,7 @@ class BotEngine:
         return log
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def run_sheet_append(session, node):
         row = {
             "customer": session.conversation.customer.customer_name if session.conversation and session.conversation.customer else "",
@@ -816,6 +860,7 @@ class BotEngine:
         return BotSheetSyncLog.objects.create(session=session, lead=session.lead, row_payload=row, success=False, error_message="Google Sheets adapter is not configured.")
 
     @staticmethod
+    @require_feature(bot_automation_enabled)
     def manual_send_location_options(lead):
         session = BotSession.objects.filter(lead=lead, status=BotSession.Status.ACTIVE).order_by("-updated_at").first()
         if not session:

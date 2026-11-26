@@ -1,3 +1,5 @@
+from apps.common.feature_flags import call_routing_enabled
+from apps.common.retired_features import DisabledFeatureAPIMixin
 from django.conf import settings
 from django.db.models import CharField, Count, Q
 from django.db.models.functions import Cast
@@ -13,7 +15,8 @@ from apps.common.permissions import IsAdminOrSuperAdmin
 from apps.common.utils import apply_branch_filter
 
 
-class RoutingRequestViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+class RoutingRequestViewSet(DisabledFeatureAPIMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    feature_policy = staticmethod(call_routing_enabled)
     permission_classes = [permissions.IsAuthenticated]
 
     def get_permissions(self):
@@ -145,7 +148,8 @@ class RoutingRequestViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mi
         )
 
 
-class RoutingRuleViewSet(viewsets.ReadOnlyModelViewSet):
+class RoutingRuleViewSet(DisabledFeatureAPIMixin, viewsets.ReadOnlyModelViewSet):
+    feature_policy = staticmethod(call_routing_enabled)
     serializer_class = RoutingRuleSerializer
     permission_classes = [permissions.IsAuthenticated]
     queryset = RoutingRule.objects.all().order_by("priority", "name")

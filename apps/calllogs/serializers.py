@@ -1,3 +1,4 @@
+﻿from apps.common.feature_flags import lead_management_enabled
 from drf_spectacular.utils import extend_schema_field
 from apps.devices.models import Device
 from rest_framework import serializers
@@ -14,8 +15,20 @@ class CallLogSerializer(serializers.ModelSerializer):
     contact_name = serializers.ReadOnlyField(source='contact.name')
     
     # Optimized relation access (requires select_related('lead'))
-    lead_status = serializers.ReadOnlyField(source='lead.status')
-    lead_id = serializers.ReadOnlyField(source='lead.id')
+    lead_status = serializers.SerializerMethodField()
+
+    def get_lead_status(self, obj):
+        if not lead_management_enabled():
+            return None
+        return getattr(getattr(obj, "lead", None), "status", None)
+
+    lead_id = serializers.SerializerMethodField()
+
+    def get_lead_id(self, obj):
+        if not lead_management_enabled():
+            return None
+        return getattr(getattr(obj, "lead", None), "id", None)
+
     
     receiver_number = serializers.SerializerMethodField()
     call_time_label = serializers.SerializerMethodField()
@@ -58,8 +71,20 @@ class CallLogListSerializer(serializers.ModelSerializer):
     """
     branch_name = serializers.ReadOnlyField(source='branch.spa_name')
     contact_name = serializers.ReadOnlyField(source='contact.name')
-    lead_status = serializers.ReadOnlyField(source='lead.status')
-    lead_id = serializers.ReadOnlyField(source='lead.id')
+    lead_status = serializers.SerializerMethodField()
+
+    def get_lead_status(self, obj):
+        if not lead_management_enabled():
+            return None
+        return getattr(getattr(obj, "lead", None), "status", None)
+
+    lead_id = serializers.SerializerMethodField()
+
+    def get_lead_id(self, obj):
+        if not lead_management_enabled():
+            return None
+        return getattr(getattr(obj, "lead", None), "id", None)
+
     device_uid = serializers.ReadOnlyField(source='device.device_id')
     phone_name = serializers.ReadOnlyField(source='device.phone_name')
     sim_1_number = serializers.ReadOnlyField(source='device.sim_1_number')

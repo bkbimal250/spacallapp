@@ -1,3 +1,5 @@
+from apps.common.feature_flags import bot_automation_enabled
+from apps.common.retired_features import DisabledFeatureAPIMixin
 from django.db.models import Count
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
@@ -59,7 +61,8 @@ class BotAllListMixin:
         return super().list(request, *args, **kwargs)
 
 
-class BotViewSet(BotAllListMixin, viewsets.ModelViewSet):
+class BotViewSet(DisabledFeatureAPIMixin, BotAllListMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotSerializer
     permission_classes = [IsBotAdmin]
     queryset = Bot.objects.all().prefetch_related("flows", "triggers")
@@ -98,7 +101,8 @@ class BotViewSet(BotAllListMixin, viewsets.ModelViewSet):
         })
 
 
-class BotFlowViewSet(BotAllListMixin, viewsets.ModelViewSet):
+class BotFlowViewSet(DisabledFeatureAPIMixin, BotAllListMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotFlowSerializer
     permission_classes = [IsBotAdmin]
     queryset = BotFlow.objects.select_related("bot").all()
@@ -121,7 +125,8 @@ class BotFlowViewSet(BotAllListMixin, viewsets.ModelViewSet):
         return Response(BotFlowSerializer(flow).data)
 
 
-class BotNodeViewSet(BotAllListMixin, viewsets.ModelViewSet):
+class BotNodeViewSet(DisabledFeatureAPIMixin, BotAllListMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotNodeSerializer
     permission_classes = [IsBotAdmin]
     queryset = BotNode.objects.select_related("flow", "default_next_node").prefetch_related("options").all()
@@ -142,7 +147,8 @@ class BotNodeViewSet(BotAllListMixin, viewsets.ModelViewSet):
         return Response({"node_id": str(node.id), "preview": node.message_text, "node_type": node.node_type, "config": node.config})
 
 
-class BotNodeOptionViewSet(BotAllListMixin, viewsets.ModelViewSet):
+class BotNodeOptionViewSet(DisabledFeatureAPIMixin, BotAllListMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotNodeOptionSerializer
     permission_classes = [IsBotAdmin]
     queryset = BotNodeOption.objects.select_related("node", "next_node").all()
@@ -155,7 +161,8 @@ class BotNodeOptionViewSet(BotAllListMixin, viewsets.ModelViewSet):
         return queryset
 
 
-class BotTransitionViewSet(BotAllListMixin, viewsets.ModelViewSet):
+class BotTransitionViewSet(DisabledFeatureAPIMixin, BotAllListMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotTransitionSerializer
     permission_classes = [IsBotAdmin]
     queryset = BotTransition.objects.select_related("flow", "from_node", "to_node").all()
@@ -168,7 +175,8 @@ class BotTransitionViewSet(BotAllListMixin, viewsets.ModelViewSet):
         return queryset
 
 
-class BotTriggerViewSet(BotAllListMixin, viewsets.ModelViewSet):
+class BotTriggerViewSet(DisabledFeatureAPIMixin, BotAllListMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotTriggerSerializer
     permission_classes = [IsBotAdmin]
     queryset = BotTrigger.objects.select_related("bot", "channel", "branch").all()
@@ -181,7 +189,8 @@ class BotTriggerViewSet(BotAllListMixin, viewsets.ModelViewSet):
         return queryset
 
 
-class BotSessionViewSet(BotAllListMixin, viewsets.ReadOnlyModelViewSet):
+class BotSessionViewSet(DisabledFeatureAPIMixin, BotAllListMixin, viewsets.ReadOnlyModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotSessionSerializer
     permission_classes = [IsBotAdmin]
     queryset = BotSession.objects.select_related("bot", "flow", "current_node", "conversation", "lead", "selected_branch").all()
@@ -197,7 +206,8 @@ class BotSessionViewSet(BotAllListMixin, viewsets.ReadOnlyModelViewSet):
         return queryset
 
 
-class BotExecutionLogViewSet(BotAllListMixin, viewsets.ReadOnlyModelViewSet):
+class BotExecutionLogViewSet(DisabledFeatureAPIMixin, BotAllListMixin, viewsets.ReadOnlyModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotExecutionLogSerializer
     permission_classes = [IsBotAdmin]
     queryset = BotExecutionLog.objects.select_related("session", "node", "conversation", "lead", "incoming_message", "outbound_message").all()
@@ -216,54 +226,64 @@ class BotExecutionLogViewSet(BotAllListMixin, viewsets.ReadOnlyModelViewSet):
         return queryset
 
 
-class BotSimpleModelViewSet(BotAllListMixin, viewsets.ModelViewSet):
+class BotSimpleModelViewSet(DisabledFeatureAPIMixin, BotAllListMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     permission_classes = [IsBotAdmin]
 
 
 class BotMessageTemplateViewSet(BotSimpleModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotMessageTemplateSerializer
     queryset = BotMessageTemplate.objects.select_related("bot").all()
 
 
 class BotDataSourceViewSet(BotSimpleModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotDataSourceSerializer
     queryset = BotDataSource.objects.all()
 
 
 class BotIntegrationViewSet(BotSimpleModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotIntegrationSerializer
     queryset = BotIntegration.objects.all()
 
 
-class BotApiCallLogViewSet(BotAllListMixin, viewsets.ReadOnlyModelViewSet):
+class BotApiCallLogViewSet(DisabledFeatureAPIMixin, BotAllListMixin, viewsets.ReadOnlyModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotApiCallLogSerializer
     permission_classes = [IsBotAdmin]
     queryset = BotApiCallLog.objects.select_related("integration", "session", "node").all()
 
 
-class BotSheetSyncLogViewSet(BotAllListMixin, viewsets.ReadOnlyModelViewSet):
+class BotSheetSyncLogViewSet(DisabledFeatureAPIMixin, BotAllListMixin, viewsets.ReadOnlyModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotSheetSyncLogSerializer
     permission_classes = [IsBotAdmin]
     queryset = BotSheetSyncLog.objects.select_related("integration", "session", "lead").all()
 
 
 class BotHandoverRuleViewSet(BotSimpleModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotHandoverRuleSerializer
     queryset = BotHandoverRule.objects.select_related("bot", "assign_user", "assign_branch").all()
 
 
 class BotFallbackRuleViewSet(BotSimpleModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotFallbackRuleSerializer
     queryset = BotFallbackRule.objects.select_related("bot", "next_node").all()
 
 
-class BotSessionVariableViewSet(BotAllListMixin, viewsets.ReadOnlyModelViewSet):
+class BotSessionVariableViewSet(DisabledFeatureAPIMixin, BotAllListMixin, viewsets.ReadOnlyModelViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     serializer_class = BotSessionVariableSerializer
     permission_classes = [IsBotAdmin]
     queryset = BotSessionVariable.objects.select_related("session").all()
 
 
-class BotTestFlowViewSet(viewsets.ViewSet):
+class BotTestFlowViewSet(DisabledFeatureAPIMixin, viewsets.ViewSet):
+    feature_policy = staticmethod(bot_automation_enabled)
     permission_classes = [IsBotAdmin]
 
     def create(self, request):

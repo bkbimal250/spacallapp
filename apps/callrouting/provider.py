@@ -1,3 +1,5 @@
+from apps.common.feature_flags import routing_whatsapp_enabled
+from apps.common.retired_features import require_feature
 import json
 import re
 import urllib.error
@@ -39,6 +41,7 @@ class DoubleTickTemplateProvider:
     LANGUAGE = "en"
 
     @staticmethod
+    @require_feature(routing_whatsapp_enabled)
     def _message_id(parsed):
         if not isinstance(parsed, dict):
             return None
@@ -53,6 +56,7 @@ class DoubleTickTemplateProvider:
         return None
 
     @classmethod
+    @require_feature(routing_whatsapp_enabled)
     def build_payload(cls, to, from_waba, variables):
         recipient = digits_only(to)
         sender = digits_only(from_waba)
@@ -81,6 +85,7 @@ class DoubleTickTemplateProvider:
         }
 
     @staticmethod
+    @require_feature(routing_whatsapp_enabled)
     def _safe_error_payload(status_code=None, body=""):
         payload = {"status_code": status_code}
         if body:
@@ -88,6 +93,7 @@ class DoubleTickTemplateProvider:
         return payload
 
     @classmethod
+    @require_feature(routing_whatsapp_enabled)
     def send(cls, to, from_waba, variables):
         api_key = getattr(settings, "DOUBLETICK_API_KEY", "")
         if not api_key:

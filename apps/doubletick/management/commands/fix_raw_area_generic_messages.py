@@ -1,3 +1,5 @@
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 from django.core.management.base import BaseCommand
 
 from apps.doubletick.models import DoubleTickConversation, DoubleTickLead
@@ -24,6 +26,7 @@ GENERIC_VALUES = {
 class Command(BaseCommand):
     help = "Clear generic greeting/instruction text incorrectly saved as DoubleTick raw_area."
 
+    @require_feature(doubletick_enabled, command=True)
     def handle(self, *args, **options):
         normalized = {normalize_area_text(item) for item in GENERIC_VALUES}
         counts = {"scanned": 0, "created": 0, "skipped": 0, "errors": 0}

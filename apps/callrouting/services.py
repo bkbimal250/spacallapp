@@ -1,3 +1,5 @@
+from apps.common.feature_flags import call_routing_enabled
+from apps.common.retired_features import require_feature
 import logging
 import re
 from dataclasses import dataclass
@@ -237,6 +239,7 @@ class RoutingService:
     """Synchronous routing decision engine. It does not send WhatsApp."""
 
     @staticmethod
+    @require_feature(call_routing_enabled)
     def _event(routing_request, event_type, message="", metadata=None):
         return RoutingEvent.objects.create(
             routing_request=routing_request,
@@ -246,11 +249,13 @@ class RoutingService:
         )
 
     @staticmethod
+    @require_feature(call_routing_enabled)
     def _next_attempt_number(routing_request):
         current = RoutingAttempt.objects.filter(routing_request=routing_request).aggregate(max_attempt=Max("attempt_number"))
         return (current["max_attempt"] or 0) + 1
 
     @staticmethod
+    @require_feature(call_routing_enabled)
     def _attach_call_log_snapshots(routing_request, call_log):
         updates = []
         values = {
@@ -266,6 +271,7 @@ class RoutingService:
         return updates
 
     @staticmethod
+    @require_feature(call_routing_enabled)
     def _resolve_lead(routing_request, call_log):
         if routing_request.lead_id:
             return []
@@ -276,6 +282,7 @@ class RoutingService:
         return ["lead"]
 
     @staticmethod
+    @require_feature(call_routing_enabled)
     def _apply_terminal(routing_request, status, reason="", completed=True):
         routing_request.status = status
         routing_request.rejection_reason = reason
@@ -283,6 +290,7 @@ class RoutingService:
             routing_request.completed_at = timezone.now()
 
     @classmethod
+    @require_feature(call_routing_enabled)
     def _cooldown_blocked(cls, routing_request, rule, at_datetime):
         if not routing_request.normalized_phone or not rule.cooldown_minutes:
             return False
@@ -295,6 +303,7 @@ class RoutingService:
         ).exclude(id=routing_request.id).exists()
 
     @classmethod
+    @require_feature(call_routing_enabled)
     def process_call_log(cls, call_log, routing_type=RoutingRule.RoutingType.NIGHT):
         routing_request = None
         attempt = None

@@ -1,3 +1,5 @@
+from apps.common.feature_flags import bot_automation_enabled
+from apps.common.retired_features import require_feature
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
@@ -13,6 +15,7 @@ class Command(BaseCommand):
         parser.add_argument("--conversation-id", required=False)
         parser.add_argument("--text", default="Hello")
 
+    @require_feature(bot_automation_enabled, command=True)
     def handle(self, *args, **options):
         lead = None
         conversation = None

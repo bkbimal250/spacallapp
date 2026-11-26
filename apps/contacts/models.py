@@ -1,3 +1,4 @@
+﻿from apps.common.feature_flags import lead_management_enabled
 # Create your models here.
 from django.db import models
 from django.conf import settings
@@ -59,4 +60,5 @@ class Contact(BaseModel, TimeStampedModel):
         from apps.leadmanagement.models import LeadManagement
         if self.phone_normalized:
             CallLog.objects.filter(phone_number__endswith=self.phone_normalized, contact__isnull=True).update(contact=self)
-            LeadManagement.objects.filter(calllog__phone_number__endswith=self.phone_normalized, contact__isnull=True).update(contact=self)
+            if lead_management_enabled():
+                LeadManagement.objects.filter(calllog__phone_number__endswith=self.phone_normalized, contact__isnull=True).update(contact=self)

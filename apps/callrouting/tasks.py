@@ -1,3 +1,5 @@
+from apps.common.feature_flags import call_routing_enabled, routing_whatsapp_enabled
+from apps.common.retired_features import require_feature
 import logging
 from datetime import timedelta
 
@@ -27,13 +29,15 @@ logger = logging.getLogger(__name__)
 )
 def process_call_log_routing(self, call_log_id):
     """Process routing for one CallLog ID. Safe to retry."""
+    if not call_routing_enabled():
+        return {"status": "disabled"}
     try:
         call_log = CallLog.objects.select_related("branch", "device", "contact").get(id=call_log_id)
     except CallLog.DoesNotExist:
         logger.warning("Routing task skipped: CallLog not found", extra={"call_log_id": str(call_log_id)})
         return {"status": "missing", "call_log_id": str(call_log_id)}
 
-    if not settings.ENABLE_CALL_ROUTING or not fresh_call(call_log, settings.CALL_ROUTING_MAX_AGE_SECONDS) or not eligible_device(call_log):
+    if not call_routing_enabled() or not fresh_call(call_log, settings.CALL_ROUTING_MAX_AGE_SECONDS) or not eligible_device(call_log):
         return {"status": "ineligible"}
 
     logger.info(
@@ -46,7 +50,8 @@ def process_call_log_routing(self, call_log_id):
     )
     try:
         routing_request = RoutingService.process_call_log(call_log)
-        RoutingWhatsAppService.prepare_for_request(routing_request)
+        if routing_whatsapp_enabled():
+            RoutingWhatsAppService.prepare_for_request(routing_request)
     except DatabaseError:
         raise
     except Exception:
@@ -76,14 +81,14 @@ def process_call_log_routing(self, call_log_id):
 
 
 def _send_enabled():
-    return (settings.ENABLE_CALL_ROUTING and settings.ENABLE_CALL_ROUTING_WHATSAPP
-            and not settings.CALL_ROUTING_DRY_RUN)
+    return routing_whatsapp_enabled()
 
 
 def _waba_sender():
     return getattr(settings, "DOUBLETICK_SEND_FROM_WABA_NUMBER", "")
 
 
+@require_feature(routing_whatsapp_enabled)
 def _provider_conversation(message, from_waba):
     routing_request = message.routing_request
     customer_name = (message.template_payload or {}).get("customer_name") or "Customer"
@@ -107,6 +112,8 @@ def _provider_conversation(message, from_waba):
 @shared_task(bind=True, max_retries=3)
 def send_routing_whatsapp_message(self, routing_whatsapp_message_id):
     """Send one queued CallRouting WhatsApp template through DoubleTick."""
+    if not routing_whatsapp_enabled():
+        return {"status": "disabled"}
     with transaction.atomic():
         message = (
             RoutingWhatsAppMessage.objects.select_for_update(of=("self",))

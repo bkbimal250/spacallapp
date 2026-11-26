@@ -1,3 +1,5 @@
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import DisabledFeatureAPIMixin
 import logging
 
 from django.contrib.auth import get_user_model
@@ -99,7 +101,8 @@ class DoubleTickAllListMixin:
         return super().list(request, *args, **kwargs)
 
 
-class DoubleTickLeadAreaViewSet(DoubleTickAllListMixin, viewsets.ModelViewSet):
+class DoubleTickLeadAreaViewSet(DisabledFeatureAPIMixin, DoubleTickAllListMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(doubletick_enabled)
     """Admin CRUD for controlled CRM areas used by DoubleTick lead routing."""
 
     serializer_class = DoubleTickLeadAreaSerializer
@@ -117,7 +120,8 @@ class DoubleTickLeadAreaViewSet(DoubleTickAllListMixin, viewsets.ModelViewSet):
         ).prefetch_related("aliases", "branch_mappings")
 
 
-class DoubleTickAreaAliasViewSet(DoubleTickAllListMixin, viewsets.ModelViewSet):
+class DoubleTickAreaAliasViewSet(DisabledFeatureAPIMixin, DoubleTickAllListMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(doubletick_enabled)
     """Admin CRUD for customer location aliases mapped to controlled lead areas."""
 
     serializer_class = DoubleTickAreaAliasSerializer
@@ -132,7 +136,8 @@ class DoubleTickAreaAliasViewSet(DoubleTickAllListMixin, viewsets.ModelViewSet):
         return DoubleTickAreaAlias.objects.select_related("lead_area", "channel")
 
 
-class DoubleTickLeadAreaBranchViewSet(DoubleTickAllListMixin, viewsets.ModelViewSet):
+class DoubleTickLeadAreaBranchViewSet(DisabledFeatureAPIMixin, DoubleTickAllListMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(doubletick_enabled)
     """Admin CRUD for mapping DoubleTick lead areas to receiving CRM branches."""
 
     serializer_class = DoubleTickLeadAreaBranchSerializer
@@ -147,7 +152,8 @@ class DoubleTickLeadAreaBranchViewSet(DoubleTickAllListMixin, viewsets.ModelView
         return DoubleTickLeadAreaBranch.objects.select_related("lead_area", "branch")
 
 
-class DoubleTickDistributionAuditViewSet(DoubleTickAllListMixin, viewsets.ReadOnlyModelViewSet):
+class DoubleTickDistributionAuditViewSet(DisabledFeatureAPIMixin, DoubleTickAllListMixin, viewsets.ReadOnlyModelViewSet):
+    feature_policy = staticmethod(doubletick_enabled)
     """Admin-readable audit trail for DoubleTick lead distribution attempts."""
 
     serializer_class = DoubleTickDistributionAuditSerializer
@@ -187,7 +193,8 @@ def _device_from_request(request):
     return None
 
 
-class DoubleTickConversationViewSet(viewsets.ModelViewSet):
+class DoubleTickConversationViewSet(DisabledFeatureAPIMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(doubletick_enabled)
     """Internal CRM team inbox for pending and qualified WhatsApp conversations."""
 
     permission_classes = [permissions.IsAuthenticated]
@@ -601,7 +608,8 @@ class DoubleTickConversationViewSet(viewsets.ModelViewSet):
         return Response(DoubleTickConversationDetailSerializer(conversation).data)
 
 
-class DoubleTickLeadViewSet(viewsets.ModelViewSet):
+class DoubleTickLeadViewSet(DisabledFeatureAPIMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(doubletick_enabled)
     """Web CRM API for qualified/distributed DoubleTick leads."""
 
     serializer_class = DoubleTickLeadSerializer
@@ -786,7 +794,8 @@ class DoubleTickLeadViewSet(viewsets.ModelViewSet):
         return Response(DoubleTickLeadActivitySerializer(activity).data, status=status.HTTP_201_CREATED)
 
 
-class DoubleTickMobileLeadViewSet(viewsets.ReadOnlyModelViewSet):
+class DoubleTickMobileLeadViewSet(DisabledFeatureAPIMixin, viewsets.ReadOnlyModelViewSet):
+    feature_policy = staticmethod(doubletick_enabled)
     """Mobile-ready lead API supporting available/mine queues and claim/contact actions."""
 
     authentication_classes = [JWTAuthentication, DeviceAuthentication]
@@ -1066,7 +1075,8 @@ class DoubleTickMobileLeadViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(DoubleTickLeadDetailSerializer(lead).data)
 
 
-class DoubleTickDashboardMetricsView(APIView):
+class DoubleTickDashboardMetricsView(DisabledFeatureAPIMixin, APIView):
+    feature_policy = staticmethod(doubletick_enabled)
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
@@ -1120,6 +1130,9 @@ class DoubleTickWebhookView(APIView):
     def post(self, request, *args, **kwargs):
         if not is_valid_doubletick_webhook(request):
             return Response({"detail": "Invalid DoubleTick webhook secret."}, status=status.HTTP_403_FORBIDDEN)
+
+        if not doubletick_enabled():
+            return Response({"status": "disabled"}, status=200)
 
         try:
             serializer = DoubleTickWebhookSerializer(data=request.data)

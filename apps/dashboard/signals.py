@@ -1,3 +1,4 @@
+from apps.common.feature_flags import lead_management_enabled
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
@@ -31,6 +32,8 @@ def clear_dashboard_cache_on_branch_write(**kwargs):
 
 @receiver([post_save, post_delete], sender=LeadManagement)
 def clear_dashboard_cache_on_lead_write(**kwargs):
+    if not lead_management_enabled():
+        return
     invalidate_dashboard_cache("summary")
 
 

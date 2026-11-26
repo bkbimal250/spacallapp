@@ -534,6 +534,7 @@ class CallLogDeviceScopedListTests(TestCase):
         )
 
 
+@override_settings(ENABLE_LEAD_MANAGEMENT=True)
 class CallLogRoutingEnqueueTests(TestCase):
     def setUp(self):
         self.branch = Branch.objects.create(

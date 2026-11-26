@@ -1,3 +1,6 @@
+from apps.common.feature_flags import doubletick_auto_reply_enabled, routing_whatsapp_enabled
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 import hashlib
 import json
 import logging
@@ -265,6 +268,7 @@ def _resolve_outbound_sender(sent_by, assigned_to, channel=None):
     return DoubleTickMessage.Origin.SYSTEM, "System", None
 
 
+@require_feature(doubletick_enabled)
 def _activity(**kwargs):
     """Create an immutable timeline entry without leaking provider secrets."""
     return DoubleTickActivity.objects.create(**kwargs)
@@ -274,6 +278,7 @@ class CRMLocationMatchEngine:
     """Match inbound raw location text against the normalized CRM locations app data."""
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def normalize_text(value):
         if not value:
             return ""
@@ -285,6 +290,7 @@ class CRMLocationMatchEngine:
             return normalize_area_text(value)
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def find_area(raw_area, raw_city="", group_id=None):
         normalized_area = CRMLocationMatchEngine.normalize_text(raw_area)
         if not normalized_area:
@@ -323,6 +329,7 @@ class CRMLocationMatchEngine:
             return None
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def ensure_area_from_location_area(location_area, raw_alias=None, channel=None):
         if not location_area:
             return None
@@ -408,6 +415,7 @@ class CRMLocationMatchEngine:
         return lead_area
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _base_result(text):
         return {
             "classification": "unknown",
@@ -431,6 +439,7 @@ class CRMLocationMatchEngine:
         }
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _active_locations():
         from apps.locations.models import Area, AreaAlias, City, CityAlias, LocationGroup, State
 
@@ -444,11 +453,13 @@ class CRMLocationMatchEngine:
         }
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _matches_normalized(candidate, normalized):
         candidate_norm = CRMLocationMatchEngine.normalize_text(candidate)
         return bool(candidate_norm and normalized and candidate_norm == normalized)
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _split_branch_area_text(raw_text):
         if " - " in raw_text or "-" in raw_text:
             pieces = [part.strip() for part in re.split(r"\s+-\s+|-", raw_text, maxsplit=1) if part.strip()]
@@ -507,6 +518,7 @@ class CRMLocationMatchEngine:
         return branch_name, suffix, branch
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _single_coverage_area_for_branch(branch):
         try:
             from django.contrib.contenttypes.models import ContentType
@@ -526,6 +538,7 @@ class CRMLocationMatchEngine:
             return None
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _city_names():
         try:
             from apps.locations.models import City
@@ -538,6 +551,7 @@ class CRMLocationMatchEngine:
             return set()
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _branch_coverage_areas(branch):
         try:
             from django.contrib.contenttypes.models import ContentType
@@ -556,6 +570,7 @@ class CRMLocationMatchEngine:
             return []
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _branch_matches_area(branch, location_area):
         if not branch or not location_area:
             return False
@@ -566,6 +581,7 @@ class CRMLocationMatchEngine:
         return any(coverage.area_id == location_area.id for coverage in CRMLocationMatchEngine._branch_coverage_areas(branch))
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _branch_matches_city(branch, city_name):
         if not branch or not city_name:
             return True
@@ -582,6 +598,7 @@ class CRMLocationMatchEngine:
         )
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _find_contextual_branch(branch_part, area_part="", raw_city=""):
         normalized_branch_part = normalize_area_text(branch_part)
         normalized_area_part = normalize_area_text(area_part)
@@ -617,6 +634,7 @@ class CRMLocationMatchEngine:
         return None
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def classify_message(text, raw_city="", channel=None, allow_fuzzy=True):
         raw_text = str(text or "").strip()
         normalized = CRMLocationMatchEngine.normalize_text(raw_text)
@@ -1036,6 +1054,7 @@ class CRMLocationMatchEngine:
         return result
 
 
+@require_feature(doubletick_enabled)
 def send_lead_notification(lead, recipient):
     """
     Send FCM through the existing NotificationService.
@@ -1075,6 +1094,7 @@ class DoubleTickWebhookClassifier:
     """Small wrapper kept for tests and future provider-specific expansion."""
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def classify(payload):
         return classify_webhook_event(payload)
 
@@ -1083,11 +1103,13 @@ class PendingConversationService:
     """Business rules for incomplete customer conversations."""
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def is_greeting_only(text):
         normalized = normalize_area_text(text)
         return normalized in GREETING_WORDS
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def apply_pending_state(conversation, text):
         """
         Keep incomplete conversations out of spa-manager distribution.
@@ -1115,6 +1137,7 @@ class PendingConversationService:
         return conversation
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def mark_stale_conversations(now=None):
         """Move old pending conversations to the manual-attention queue."""
         now = now or timezone.now()
@@ -1151,6 +1174,7 @@ class GreetingAutomationService:
     """Save first-touch bot messages and send them when DoubleTick API is configured."""
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _create_outbound(conversation, text, message_type="text", origin=None, interactive_payload=None):
         now = timezone.now()
         fingerprint = "|".join([str(conversation.id), message_type, text, now.isoformat()])
@@ -1177,6 +1201,7 @@ class GreetingAutomationService:
         return message
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def send_first_touch(conversation):
         if conversation.messages.filter(direction=DoubleTickMessage.Direction.OUTBOUND, origin=DoubleTickMessage.Origin.BOT).exists():
             return []
@@ -1222,6 +1247,7 @@ class AutoLocationRequestService:
     """Send one location request for vague inbound customer messages."""
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def recently_requested(conversation, now=None):
         now = now or timezone.now()
         cutoff = now - timedelta(minutes=30)
@@ -1233,8 +1259,9 @@ class AutoLocationRequestService:
         ).exists()
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def request_if_needed(conversation, match_result, now=None):
-        if not getattr(settings, "DOUBLETICK_AUTO_REPLY_ENABLED", False):
+        if not doubletick_auto_reply_enabled():
             return None
         now = now or timezone.now()
         if not match_result.get("should_request_location"):
@@ -1295,6 +1322,7 @@ class AreaMatchingService:
     """Controlled area and alias matching."""
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _find_or_create_lead_area_from_crm(raw_area, raw_city="", channel=None):
         location_area = CRMLocationMatchEngine.find_area(raw_area, raw_city)
         if not location_area:
@@ -1302,6 +1330,7 @@ class AreaMatchingService:
         return CRMLocationMatchEngine.ensure_area_from_location_area(location_area, raw_alias=raw_area, channel=channel)
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def find_area(raw_area, raw_city="", channel=None, create_if_missing=True):
         normalized = normalize_area_text(raw_area)
         if not normalized:
@@ -1330,6 +1359,7 @@ class AreaMatchingService:
         return None
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def find_branch_candidates(raw_area, raw_city=""):
         """
         Find active spa branches using normalized CRM location FK coverage first,
@@ -1413,6 +1443,7 @@ class AreaMatchingService:
 
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def ensure_area_from_branch(raw_area, raw_city="", branch=None, channel=None):
         """
         Create or reuse a DoubleTickLeadArea from branch metadata and map it to
@@ -1466,6 +1497,7 @@ class AreaMatchingService:
         return lead_area
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def apply_match_result(conversation, match_result, force=False):
         metadata = dict(conversation.raw_payload or {})
         classification = match_result.get("classification")
@@ -1631,6 +1663,7 @@ class DoubleTickLocationPriorityService:
     """Rebuild the best location match from inbound customer messages only."""
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def inbound_customer_messages(conversation):
         prefetched = getattr(conversation, "inbound_customer_message_list", None)
         if prefetched is not None:
@@ -1641,6 +1674,7 @@ class DoubleTickLocationPriorityService:
         ).order_by("message_timestamp", "received_at", "created_at")
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def best_match_for_conversation(conversation, allow_fuzzy=True):
         best = None
         best_priority = -1
@@ -1689,6 +1723,7 @@ class DoubleTickLocationPriorityService:
         return best
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def current_route_snapshot(conversation):
         lead = conversation.current_lead
         return {
@@ -1703,6 +1738,7 @@ class DoubleTickLocationPriorityService:
         }
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def apply_best_match(conversation, best_match, distribute=True):
         before = DoubleTickLocationPriorityService.current_route_snapshot(conversation)
         AreaMatchingService.apply_match_result(conversation, best_match, force=True)
@@ -1721,6 +1757,7 @@ class DoubleTickLocationPriorityService:
         return lead, before, after
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def match_conversation(conversation, raw_area=None, raw_city=None, save_alias=False):
         raw_area = raw_area if raw_area is not None else conversation.raw_area
         raw_city = raw_city if raw_city is not None else conversation.raw_city
@@ -1791,6 +1828,7 @@ class DoubleTickConversationService:
     """Create/update customers, conversations and messages from webhooks."""
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _choose_customer(queryset, reason):
         customers = list(queryset.order_by("created_at")[:50])
         if not customers:
@@ -1825,6 +1863,7 @@ class DoubleTickConversationService:
         return customer, count
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _upsert_customer(parsed, payload, channel=None):
         now = timezone.now()
         dt_customer_id = parsed.get("doubletick_customer_id") or first_value(payload, ["dt_customer_id", "customer.id", "customerId"])
@@ -1895,6 +1934,7 @@ class DoubleTickConversationService:
         return customer, created
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _get_or_create_conversation(customer, parsed, payload, channel=None):
         now = timezone.now()
         dt_conversation_id = parsed.get("doubletick_chat_id") or first_value(payload, ["chat.id", "chatId", "conversation.id"])
@@ -1932,6 +1972,7 @@ class DoubleTickConversationService:
         return conversation, created
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def upsert_inbound_message(payload):
         parsed = parse_doubletick_payload(payload)
         channel = find_channel_from_payload(payload)
@@ -2018,6 +2059,7 @@ class DoubleTickConversationService:
         return conversation, message, True
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def update_outbound_status(payload):
         provider_status = first_value(payload, ["status", "message.status", "data.status", "eventType", "event"])
         message_id = str(first_value(payload, ["messageId", "message.id", "dtMessageId", "data.messageId"]) or "")
@@ -2055,7 +2097,8 @@ class DoubleTickConversationService:
             try:
                 from apps.callrouting.whatsapp import RoutingWhatsAppWebhookService
 
-                RoutingWhatsAppWebhookService.sync_from_doubletick_message(existing_message)
+                if routing_whatsapp_enabled():
+                    RoutingWhatsAppWebhookService.sync_from_doubletick_message(existing_message)
             except Exception:
                 logger.exception("Failed to sync DoubleTick status to call routing message.")
             _activity(
@@ -2168,7 +2211,8 @@ class DoubleTickConversationService:
         try:
             from apps.callrouting.whatsapp import RoutingWhatsAppWebhookService
 
-            RoutingWhatsAppWebhookService.sync_from_doubletick_message(message)
+            if routing_whatsapp_enabled():
+                RoutingWhatsAppWebhookService.sync_from_doubletick_message(message)
         except Exception:
             logger.exception("Failed to sync DoubleTick status to call routing message.")
 
@@ -2200,6 +2244,7 @@ class LeadQualificationService:
     }
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     @transaction.atomic
     def ensure_conversation_lead(conversation, user=None, matched_area=None, distribute=True):
         now = timezone.now()
@@ -2277,6 +2322,7 @@ class LeadQualificationService:
         return lead
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     @transaction.atomic
     def qualify_conversation(conversation, user=None, distribute=True):
         if not conversation.area_confirmed or not conversation.matched_area_id:
@@ -2288,6 +2334,7 @@ class LeadDistributionService:
     """Make a qualified area lead visible to mapped branches/managers/devices."""
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _get_or_create_visibility(**kwargs):
         existing = DoubleTickLeadVisibility.objects.filter(**kwargs).first()
         if existing:
@@ -2302,6 +2349,7 @@ class LeadDistributionService:
             return DoubleTickLeadVisibility.objects.filter(**kwargs).first(), False
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _active_mappings_for_area(lead_area):
         return list(DoubleTickLeadAreaBranch.objects.select_related("branch").filter(
             lead_area=lead_area,
@@ -2314,6 +2362,7 @@ class LeadDistributionService:
         ).order_by("priority", "branch__spa_name"))
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _ensure_fallback_mappings(lead):
         if not getattr(settings, "DOUBLETICK_AUTO_MAP_BRANCH_FROM_LOCATION", True):
             return []
@@ -2337,6 +2386,7 @@ class LeadDistributionService:
         return created_mappings
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     @transaction.atomic
     def distribute(lead, user=None):
         lead = DoubleTickLead.objects.select_for_update(of=("self",)).select_related("matched_area", "conversation").get(pk=lead.pk)
@@ -2586,6 +2636,7 @@ class LeadClaimService:
     }
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _ensure_visible_to_user(lead, user):
         if getattr(user, "role", None) in ["super_admin", "admin"]:
             if lead.current_branch_id:
@@ -2605,6 +2656,7 @@ class LeadClaimService:
         raise PermissionDenied("You are not allowed to claim this lead.")
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     @transaction.atomic
     def claim(lead_id, user, device=None):
         if not getattr(user, "role", None):
@@ -2642,6 +2694,7 @@ class LeadClaimService:
         return assignment
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _active_assignment_for_user(lead, user):
         assignment = DoubleTickLeadAssignment.objects.filter(lead=lead, is_active=True).first()
         if not assignment:
@@ -2653,6 +2706,7 @@ class LeadClaimService:
         return assignment
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     @transaction.atomic
     def update_contact_status(lead_id, user, action, note="", device=None):
         lead = DoubleTickLead.objects.select_for_update().get(pk=lead_id)
@@ -2705,6 +2759,7 @@ class LeadClaimService:
         return lead
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     @transaction.atomic
     def release(lead_id, user, reason="", device=None):
         lead = DoubleTickLead.objects.select_for_update().get(pk=lead_id)
@@ -2729,10 +2784,12 @@ class DoubleTickChatService:
     """Local-first chat history and optional provider sync."""
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def get_chat(conversation):
         return conversation.messages.select_related("sent_by", "customer").order_by("message_timestamp", "received_at", "sent_at", "created_at")
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def sync_chat(conversation):
         """
         Placeholder for on-demand provider sync.
@@ -2750,6 +2807,7 @@ class DoubleTickReplyService:
     """Manual CRM replies through DoubleTick."""
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def _send_text(conversation, text):
         api_key = getattr(settings, "DOUBLETICK_API_KEY", "")
         base_url = getattr(settings, "DOUBLETICK_BASE_URL", "https://public.doubletick.io").rstrip("/")
@@ -2803,6 +2861,7 @@ class DoubleTickReplyService:
             raise ValidationError(f"DoubleTick send failed: {exc.reason}") from exc
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def reply(conversation, user, text, message_type="text"):
         if not getattr(user, "is_authenticated", False):
             raise PermissionDenied("A CRM user is required to reply to DoubleTick conversations.")
@@ -2854,6 +2913,7 @@ class DoubleTickReplyService:
         return message
 
     @staticmethod
+    @require_feature(doubletick_enabled)
     def request_location(conversation, user):
         message = getattr(settings, "DOUBLETICK_LOCATION_REQUEST_MESSAGE", LOCATION_REQUEST_MESSAGE)
         reply = DoubleTickReplyService.reply(conversation, user, message)
@@ -2881,6 +2941,7 @@ def find_channel_from_payload(payload):
     return active_channels[0] if len(active_channels) == 1 else None
 
 
+@require_feature(doubletick_enabled)
 @transaction.atomic
 def create_or_update_lead_from_webhook(payload):
     """
@@ -3009,7 +3070,7 @@ def create_or_update_lead_from_webhook(payload):
         except Exception:
             pass
 
-        if getattr(settings, "DOUBLETICK_AUTO_REPLY_ENABLED", False):
+        if doubletick_auto_reply_enabled():
             try:
                 from apps.bots.services import BotEngine
 

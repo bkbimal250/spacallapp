@@ -1,3 +1,5 @@
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 from django.core.management.base import BaseCommand
 from django.db import transaction, DatabaseError, OperationalError
 import time
@@ -81,6 +83,7 @@ class Command(BaseCommand):
                     time.sleep(wait)
         return total_deleted
 
+    @require_feature(doubletick_enabled, command=True)
     def handle(self, *args, **options):
         commit = bool(options.get("commit"))
         confirm = bool(options.get("backup_warning_confirmed"))

@@ -1,4 +1,4 @@
-from django.apps import AppConfig
+﻿from django.apps import AppConfig
 from django.db.models.signals import post_delete, post_save
 
 
@@ -18,7 +18,6 @@ class LocationsConfig(AppConfig):
             State,
         )
         from apps.locations.services.fuzzy_matcher import clear_location_candidate_cache
-        from apps.doubletick.models import DoubleTickAreaAlias, DoubleTickLeadArea
 
         senders = [
             State,
@@ -29,8 +28,6 @@ class LocationsConfig(AppConfig):
             AreaAlias,
             LocationMatchIgnorePhrase,
             Branch,
-            DoubleTickLeadArea,
-            DoubleTickAreaAlias,
         ]
         for sender in senders:
             post_save.connect(

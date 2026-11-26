@@ -1,3 +1,4 @@
+﻿from apps.common.feature_flags import lead_management_enabled
 from django.db.models import Count, Q
 
 from .cache import get_or_set
@@ -20,7 +21,7 @@ class DashboardBranchService:
         with profile_segment("dashboard.branches", request):
             branch_qs = build_dashboard_querysets(user, params)["branches"]
             performance_filter = Q()
-            lead_source = params.get("lead_source")
+            lead_source = params.get("lead_source") if lead_management_enabled() else None
 
             if lead_source == "direct":
                 performance_filter &= Q(call_logs__lead__isnull=False)

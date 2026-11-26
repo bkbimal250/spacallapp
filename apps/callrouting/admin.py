@@ -1,3 +1,5 @@
+from apps.common.feature_flags import call_routing_enabled
+from apps.common.retired_features import DisabledFeatureAdminMixin
 from django.contrib import admin
 
 from .models import (
@@ -11,7 +13,8 @@ from .models import (
 
 
 @admin.register(RoutingRule)
-class RoutingRuleAdmin(admin.ModelAdmin):
+class RoutingRuleAdmin(DisabledFeatureAdminMixin, admin.ModelAdmin):
+    feature_policy = staticmethod(call_routing_enabled)
     list_display = (
         "name",
         "routing_type",
@@ -29,7 +32,8 @@ class RoutingRuleAdmin(admin.ModelAdmin):
 
 
 @admin.register(RoutingRequest)
-class RoutingRequestAdmin(admin.ModelAdmin):
+class RoutingRequestAdmin(DisabledFeatureAdminMixin, admin.ModelAdmin):
+    feature_policy = staticmethod(call_routing_enabled)
     list_display = (
         "id",
         "status",
@@ -65,7 +69,8 @@ class RoutingRequestAdmin(admin.ModelAdmin):
 
 
 @admin.register(RoutingCandidate)
-class RoutingCandidateAdmin(admin.ModelAdmin):
+class RoutingCandidateAdmin(DisabledFeatureAdminMixin, admin.ModelAdmin):
+    feature_policy = staticmethod(call_routing_enabled)
     list_display = (
         "routing_request",
         "branch",
@@ -87,7 +92,8 @@ class RoutingCandidateAdmin(admin.ModelAdmin):
 
 
 @admin.register(RoutingAttempt)
-class RoutingAttemptAdmin(admin.ModelAdmin):
+class RoutingAttemptAdmin(DisabledFeatureAdminMixin, admin.ModelAdmin):
+    feature_policy = staticmethod(call_routing_enabled)
     list_display = ("routing_request", "attempt_number", "status", "started_at", "completed_at", "error_code")
     list_filter = ("status", "error_code")
     search_fields = ("routing_request__normalized_phone", "error_code", "error_message")
@@ -99,7 +105,8 @@ class RoutingAttemptAdmin(admin.ModelAdmin):
 
 
 @admin.register(RoutingEvent)
-class RoutingEventAdmin(admin.ModelAdmin):
+class RoutingEventAdmin(DisabledFeatureAdminMixin, admin.ModelAdmin):
+    feature_policy = staticmethod(call_routing_enabled)
     list_display = ("routing_request", "event_type", "message", "created_at")
     list_filter = ("event_type", "created_at")
     search_fields = ("routing_request__normalized_phone", "message")
@@ -112,7 +119,8 @@ class RoutingEventAdmin(admin.ModelAdmin):
 
 
 @admin.register(RoutingWhatsAppMessage)
-class RoutingWhatsAppMessageAdmin(admin.ModelAdmin):
+class RoutingWhatsAppMessageAdmin(DisabledFeatureAdminMixin, admin.ModelAdmin):
+    feature_policy = staticmethod(call_routing_enabled)
     list_display = (
         "routing_request",
         "recipient_phone",

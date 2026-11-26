@@ -1,3 +1,5 @@
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
@@ -46,6 +48,7 @@ class Command(BaseCommand):
             help="Process conversations in batches.",
         )
 
+    @require_feature(doubletick_enabled, command=True)
     def handle(self, *args, **options):
         commit = bool(options["commit"])
         dry_run = options["dry_run"] or not commit

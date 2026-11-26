@@ -1,3 +1,5 @@
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
@@ -14,6 +16,7 @@ class Command(BaseCommand):
         parser.add_argument("--limit", type=int, default=0, help="Limit number of phone groups to process (0 = all)")
         parser.add_argument("--older-than-days", type=int, default=0, help="Only consider leads older than given days")
 
+    @require_feature(doubletick_enabled, command=True)
     def handle(self, *args, **options):
         dry_run = options.get("dry_run")
         limit = options.get("limit") or 0

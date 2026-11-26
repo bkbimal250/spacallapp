@@ -1,3 +1,5 @@
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 from django.core.management.base import BaseCommand
 
 from apps.doubletick.models import DoubleTickConversation
@@ -7,6 +9,7 @@ from apps.doubletick.services import LeadQualificationService
 class Command(BaseCommand):
     help = "Create missing DoubleTickLead rows for existing inbound conversations, including unmatched or awaiting-location conversations."
 
+    @require_feature(doubletick_enabled, command=True)
     def handle(self, *args, **options):
         counts = {"scanned": 0, "created": 0, "skipped": 0, "errors": 0}
         queryset = DoubleTickConversation.objects.select_related("customer", "channel", "matched_area", "current_lead").prefetch_related("messages")

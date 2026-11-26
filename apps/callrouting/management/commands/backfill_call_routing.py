@@ -1,3 +1,5 @@
+from apps.common.feature_flags import call_routing_enabled
+from apps.common.retired_features import require_feature
 from django.core.management.base import BaseCommand
 from django.db.models import Exists, OuterRef, Q
 
@@ -20,6 +22,7 @@ class Command(BaseCommand):
         parser.add_argument("--dry-run", action="store_true", help="Show matching call logs without creating routing records.")
         parser.add_argument("--prepare-whatsapp", action="store_true", help="Also prepare WhatsApp records after routing.")
 
+    @require_feature(call_routing_enabled, command=True)
     def handle(self, *args, **options):
         existing = RoutingRequest.objects.filter(call_log_id=OuterRef("pk"))
         queryset = (

@@ -1,3 +1,4 @@
+from apps.common.feature_flags import doubletick_enabled
 import logging
 import firebase_admin
 from firebase_admin import credentials, messaging
@@ -157,6 +158,8 @@ class NotificationService:
         Returns:
             bool: True if sent successfully, False otherwise.
         """
+        if notification_type == "doubletick_lead" and not doubletick_enabled():
+            return False
         recipient = recipient or device or user
         if recipient is None:
             logger.error("FCM send skipped: no recipient provided")

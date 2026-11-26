@@ -66,7 +66,6 @@ const DashboardHome = () => {
     const quickDate = searchParams.get('quick_date') || 'today';
     const selectedBranch = searchParams.get('branch') || '';
     const selectedGroup = searchParams.get('branch_group') || '';
-    const leadSource = searchParams.get('lead_source') || 'all';
 
     const [branches, setBranches] = useState([]);
     const [groups, setGroups] = useState([]);
@@ -147,7 +146,6 @@ const DashboardHome = () => {
                 branch_limit: 20,
             };
 
-            if (leadSource !== 'all') params.lead_source = leadSource;
             if (selectedBranch) params.branch = selectedBranch;
             if (selectedGroup) params.branch_group = selectedGroup;
 
@@ -164,7 +162,7 @@ const DashboardHome = () => {
         } finally {
             if (!isBackground) setLoading(false);
         }
-    }, [leadSource, selectedBranch, selectedGroup, quickDate]);
+    }, [selectedBranch, selectedGroup, quickDate]);
 
     useEffect(() => {
         fetchStats();
@@ -255,19 +253,7 @@ const DashboardHome = () => {
                         </select>
                     </div>
 
-                    <div className="space-y-1.5">
-                        <label className="text-[11px] font-bold uppercase tracking-wider text-text-secondary px-1">Lead Type</label>
-                        <select
-                            value={leadSource}
-                            onChange={(e) => updateFilters({ lead_source: e.target.value })}
-                            className="w-full  bg-success/5 border border-border text-text-primary rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none shadow-sm hover:border-primary/50 transition-all cursor-pointer appearance-none"
-                        >
-                            <option value="all">All Leads</option>
-                            <option value="new">New Leads</option>
-                            <option value="followup">Follow up</option>
-                            <option value="closed">Closed</option>
-                        </select>
-                    </div>
+
                 </div>
             </div>
 

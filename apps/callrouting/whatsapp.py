@@ -1,3 +1,5 @@
+from apps.common.feature_flags import routing_whatsapp_enabled
+from apps.common.retired_features import require_feature
 import logging
 import re
 from apps.common.task_policy import fresh_call, eligible_device
@@ -55,12 +57,14 @@ class RoutingTemplateDataBuilder:
     """Build business template data from persisted routing decisions."""
 
     @staticmethod
+    @require_feature(routing_whatsapp_enabled)
     def _location(branch):
         city = branch.location_city.name if branch.location_city_id else branch.city
         area = branch.location_area.name if branch.location_area_id else branch.area
         return ", ".join(part for part in [area, city] if part)
 
     @staticmethod
+    @require_feature(routing_whatsapp_enabled)
     def _open_until(branch, at_datetime):
         hours = BranchOperatingHoursService.get_applicable_hours(branch, at_datetime)
         if hours and hours.is_24_hours:
@@ -70,6 +74,7 @@ class RoutingTemplateDataBuilder:
         return hours.closes_at.strftime("%I:%M %p").lstrip("0")
 
     @classmethod
+    @require_feature(routing_whatsapp_enabled)
     def _recommendation(cls, candidate, at_datetime):
         branch = candidate.branch
         return BranchRecommendation(
@@ -81,6 +86,7 @@ class RoutingTemplateDataBuilder:
         )
 
     @staticmethod
+    @require_feature(routing_whatsapp_enabled)
     def format_recommendations(recommendations):
         def bold(value):
             return f"*{value}*" if value else ""
@@ -101,6 +107,7 @@ class RoutingTemplateDataBuilder:
         return "\n\n".join(block for block in blocks if block)
 
     @classmethod
+    @require_feature(routing_whatsapp_enabled)
     def build(cls, routing_request):
         call_log = routing_request.call_log
         source_branch = call_log.branch
@@ -147,6 +154,7 @@ class RoutingWhatsAppService:
     """Prepare routing WhatsApp records. Does not invent provider template APIs."""
 
     @staticmethod
+    @require_feature(routing_whatsapp_enabled)
     def _event(routing_request, event_type, message="", metadata=None):
         return RoutingEvent.objects.create(
             routing_request=routing_request,
@@ -156,15 +164,18 @@ class RoutingWhatsAppService:
         )
 
     @staticmethod
+    @require_feature(routing_whatsapp_enabled)
     def _idempotency_key(routing_request):
         return f"routing:{routing_request.id}:template:{routing_request.routing_rule_id or 'none'}"
 
     @staticmethod
+    @require_feature(routing_whatsapp_enabled)
     def _has_no_emoji(payload):
         encoded = str(payload).encode("ascii", errors="ignore").decode("ascii")
         return encoded == str(payload)
 
     @staticmethod
+    @require_feature(routing_whatsapp_enabled)
     def _recent_recipient_message(recipient, template_name, routing_request_id):
         cooldown_hours = max(0, int(getattr(settings, "CALL_ROUTING_WHATSAPP_RECIPIENT_COOLDOWN_HOURS", 24) or 0))
         if not recipient or not cooldown_hours:
@@ -183,6 +194,7 @@ class RoutingWhatsAppService:
         )
 
     @classmethod
+    @require_feature(routing_whatsapp_enabled)
     def prepare_for_request(cls, routing_request):
         if routing_request.status != RoutingRequest.Status.ROUTED:
             return None
@@ -275,13 +287,11 @@ class RoutingWhatsAppService:
             )
         if (
             message.status == RoutingWhatsAppMessage.Status.QUEUED
-            and getattr(settings, "ENABLE_CALL_ROUTING", False)
-            and not getattr(settings, "CALL_ROUTING_DRY_RUN", True)
-            and getattr(settings, "ENABLE_CALL_ROUTING_WHATSAPP", False)
+            and routing_whatsapp_enabled()
         ):
             from apps.callrouting.tasks import send_routing_whatsapp_message
 
-            transaction.on_commit(lambda: send_routing_whatsapp_message.apply_async(args=(str(message.id),), ignore_result=True,
+            transaction.on_commit(lambda: routing_whatsapp_enabled() and send_routing_whatsapp_message.apply_async(args=(str(message.id),), ignore_result=True,
                 expires=routing_request.call_log.call_time + timedelta(seconds=settings.CALL_ROUTING_MAX_AGE_SECONDS)))
         return message
 
@@ -297,6 +307,7 @@ class RoutingWhatsAppWebhookService:
     }
 
     @classmethod
+    @require_feature(routing_whatsapp_enabled)
     def sync_from_doubletick_message(cls, doubletick_message):
         if not doubletick_message:
             return None

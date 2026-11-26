@@ -1,3 +1,5 @@
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 from django.core.management.base import BaseCommand
 
 from apps.doubletick.models import DoubleTickLead
@@ -7,6 +9,7 @@ from apps.doubletick.services import LeadDistributionService
 class Command(BaseCommand):
     help = "Create missing DoubleTickLeadVisibility rows for matched DoubleTick leads without duplicating visibility."
 
+    @require_feature(doubletick_enabled, command=True)
     def handle(self, *args, **options):
         counts = {"scanned": 0, "created": 0, "skipped": 0, "errors": 0}
         queryset = DoubleTickLead.objects.select_related("matched_area", "conversation").filter(matched_area__isnull=False)

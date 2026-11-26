@@ -1,3 +1,4 @@
+﻿from apps.common.feature_flags import lead_management_enabled
 from django.db.models import Count, Q, Avg, F, Sum
 from django.db.models.functions import ExtractHour, TruncDate
 from apps.calllogs.models import CallLog
@@ -130,7 +131,8 @@ class AnalyticsService:
         """
         Lead conversion and status tracking.
         """
-        queryset = LeadManagement.objects.filter(created_at__range=(date_start, date_end))
+        queryset = (LeadManagement.objects.filter(created_at__range=(date_start, date_end))
+                    if lead_management_enabled() else LeadManagement.objects.none())
         if branch_ids:
             queryset = queryset.filter(branch_id__in=branch_ids)
 

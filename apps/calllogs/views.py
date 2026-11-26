@@ -1,4 +1,4 @@
-﻿"""
+"""
 Views for the CallLogs app.
 
 Endpoints:
@@ -22,6 +22,8 @@ Android Sync Flow:
        with status='pending'. This is the core lead generation logic.
     5. Device's last_sync timestamp is updated.
 """
+from django.db import transaction
+from apps.common.feature_flags import lead_management_enabled, call_routing_enabled
 
 from datetime import datetime, timedelta, timezone as datetime_timezone
 
@@ -512,41 +514,49 @@ class DeviceSyncView(views.APIView):
         # â”€â”€ Step 4: Auto-create Leads for newly created call logs â”€â”€
         # We query the database to find which hashes actually got inserted.
         # This avoids creating duplicate leads for already-existing call logs.
-        from apps.leadmanagement.models import LeadManagement
+        leads_to_create = []
+        if lead_management_enabled():
+            try:
+                with transaction.atomic():
+                    from apps.leadmanagement.models import LeadManagement
 
-        # Find the real IDs of inserted call logs (only the ones that are new)
-        existing_lead_calllog_ids = set(
-            LeadManagement.objects.filter(
-                calllog__call_hash__in=created_hashes
-            ).values_list("calllog_id", flat=True)
-        )
+                    # Find the real IDs of inserted call logs (only the ones that are new)
+                    existing_lead_calllog_ids = set(
+                        LeadManagement.objects.filter(
+                            calllog__call_hash__in=created_hashes
+                        ).values_list("calllog_id", flat=True)
+                    )
 
-        # Fetch newly created call logs that don't yet have a lead
-        new_logs = CallLog.objects.filter(
-            call_hash__in=created_hashes
-        ).exclude(
-            id__in=existing_lead_calllog_ids
-        ).values("id", "contact_id", "branch_id")
+                    # Fetch newly created call logs that don't yet have a lead
+                    new_logs = CallLog.objects.filter(
+                        call_hash__in=created_hashes
+                    ).exclude(
+                        id__in=existing_lead_calllog_ids
+                    ).values("id", "contact_id", "branch_id")
 
-        # Build lead records for bulk insert
-        leads_to_create = [
-            LeadManagement(
-                calllog_id=log["id"],
-                contact_id=log["contact_id"],
-                branch_id=log["branch_id"],
-                status="pending",  # All new call logs start as pending leads
-            )
-            for log in new_logs
-        ]
+                    # Build lead records for bulk insert
+                    leads_to_create = [
+                        LeadManagement(
+                            calllog_id=log["id"],
+                            contact_id=log["contact_id"],
+                            branch_id=log["branch_id"],
+                            status="pending",  # All new call logs start as pending leads
+                        )
+                        for log in new_logs
+                    ]
 
-        if leads_to_create:
-            LeadManagement.objects.bulk_create(leads_to_create, ignore_conflicts=True)
+                    if leads_to_create:
+                        LeadManagement.objects.bulk_create(leads_to_create, ignore_conflicts=True)
+
+            except Exception:
+                leads_to_create = []
+                logger.exception("Optional call-lead creation failed")
 
         # Queue routing only after CallLogs and their LeadManagement rows have
         # been created. The helper uses transaction.on_commit and the routing
         # feature flag, so existing sync behavior is unchanged when disabled.
         routing_tasks_queued = 0
-        if created_hashes:
+        if created_hashes and call_routing_enabled():
             try:
                 from apps.callrouting.queue import enqueue_call_log_routing
 
@@ -760,7 +770,9 @@ class CallLogViewSet(viewsets.ModelViewSet):
         user = self.request.user
         
         # All views need these relations pre-fetched to avoid N+1 queries
-        related = ["branch", "contact", "lead", "followup_status", "device"]
+        related = ["branch", "contact", "followup_status", "device"]
+        if lead_management_enabled():
+            related.append("lead")
         queryset = CallLog.objects.select_related(*related).order_by("-call_time")
 
         authenticated_device, device_diagnostics = self._authenticated_device()

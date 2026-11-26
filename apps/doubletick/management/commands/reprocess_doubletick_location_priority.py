@@ -1,3 +1,5 @@
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 import json
 
 from django.core.management.base import BaseCommand
@@ -18,6 +20,7 @@ class Command(BaseCommand):
         parser.add_argument("--max-findings", type=int, default=100, help="Maximum detailed change rows to print.")
         parser.add_argument("--limit", type=int, default=0, help="Limit conversations for a quick spot-check.")
 
+    @require_feature(doubletick_enabled, command=True)
     def handle(self, *args, **options):
         commit = bool(options["commit"])
         dry_run = options["dry_run"] or not commit

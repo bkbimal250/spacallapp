@@ -9,8 +9,6 @@ import Pagination from '../../../shared/components/Pagination';
 import Button from '../../../shared/components/Button';
 import { formatDate } from '../../../shared/utils/formatDate';
 import { useAuth } from '../../../shared/hooks/useAuth';
-import { leadManagementAPI } from '../../leadManagement/api';
-import LeadForm from '../../leadManagement/components/LeadForm';
 import {
     Edit,
     FileDown,
@@ -70,9 +68,7 @@ const CallLogList = () => {
     const [selectedLogs, setSelectedLogs] = useState([]);
     const [exporting, setExporting] = useState(false);
 
-    const [selectedLead, setSelectedLead] = useState(null);
     const [sortConfig, setSortConfig] = useState({ key: 'call_time', direction: 'desc' });
-    const [isLeadFormOpen, setIsLeadFormOpen] = useState(false);
 
     const [isContactFormOpen, setIsContactFormOpen] = useState(false);
     const [quickContactData, setQuickContactData] = useState(null);
@@ -525,12 +521,6 @@ const CallLogList = () => {
 
             </div>
 
-            <LeadForm
-                isOpen={isLeadFormOpen}
-                onClose={() => setIsLeadFormOpen(false)}
-                onSubmit={() => { }}
-                initialData={selectedLead}
-            />
 
             <ContactForm
                 isOpen={isContactFormOpen}

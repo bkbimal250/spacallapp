@@ -1,3 +1,4 @@
+﻿from apps.common.feature_flags import lead_management_enabled
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -55,7 +56,7 @@ def build_dashboard_querysets(user, params):
     branch_ids = get_branch_filter_ids(user)
     branch_id = params.get("branch")
     branch_group_id = params.get("branch_group")
-    lead_source = params.get("lead_source")
+    lead_source = params.get("lead_source") if lead_management_enabled() else None
     date_filter = build_date_filter(params)
 
     User = get_user_model()
@@ -63,7 +64,7 @@ def build_dashboard_querysets(user, params):
     health_qs = DeviceHealth.objects.select_related("device").all().order_by()
     branch_qs = Branch.objects.filter(is_active=True, is_deleted=False).order_by()
     device_qs = Device.objects.filter(is_deleted=False).order_by()
-    lead_qs = LeadManagement.objects.all().order_by()
+    lead_qs = LeadManagement.objects.all().order_by() if lead_management_enabled() else LeadManagement.objects.none()
     contact_qs = Contact.objects.all().order_by()
     user_qs = User.objects.filter(is_active=True).order_by()
     export_qs = ExportJob.objects.all().order_by()

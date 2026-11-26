@@ -5,6 +5,8 @@ The current DoubleTick workflow distributes only confirmed area leads through
 DoubleTickLeadAreaBranch mappings. These wrappers remain for older imports but
 do not bypass the pending-conversation safeguards.
 """
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 
 from .models import DoubleTickLead, DoubleTickLeadAreaBranch
 
@@ -27,6 +29,7 @@ def find_matching_branch(city, area):
     return mapping.branch if mapping else None
 
 
+@require_feature(doubletick_enabled)
 def assign_lead_to_user_or_device(lead):
     """
     Legacy no-bypass assignment wrapper.

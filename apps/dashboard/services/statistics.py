@@ -1,3 +1,4 @@
+﻿from apps.common.feature_flags import lead_management_enabled
 from datetime import datetime, time, timedelta
 
 from django.contrib.auth import get_user_model
@@ -54,7 +55,7 @@ class DashboardStatisticsService:
                 "total_devices": Device.objects.filter(branch=branch, is_deleted=False).count(),
                 "total_contacts": Contact.objects.filter(call_logs__branch=branch).distinct().count(),
                 "total_users": User.objects.filter(is_active=True, branch=branch).count(),
-                "total_leads": LeadManagement.objects.filter(branch=branch).count(),
+                "total_leads": LeadManagement.objects.filter(branch=branch).count() if lead_management_enabled() else 0,
                 "total_exports": ExportJob.objects.filter(user__branch=branch).count(),
                 "avg_duration": call_stats["avg_duration"] or 0,
                 "conversion_rate": conversion_rate,
@@ -81,4 +82,6 @@ class DashboardStatisticsService:
             total_exports=Sum("total_exports"),
             avg_duration=Avg("avg_duration"),
         )
+        if not lead_management_enabled():
+            stats["total_leads"] = 0
         return {key: (value or 0) for key, value in stats.items()}

@@ -1,3 +1,5 @@
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 import re
 
 from django.db.models import Q
@@ -60,6 +62,7 @@ def branch_group_for_name(name, create=False):
     return BranchGroups.objects.create(name=clean_name, is_active=True)
 
 
+@require_feature(doubletick_enabled)
 def setup_default_channels(dry_run=False, only_missing=False):
     stats = {"created": 0, "updated": 0, "skipped": 0}
     actions = []

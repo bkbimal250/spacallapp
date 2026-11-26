@@ -1,3 +1,4 @@
+from apps.common.feature_flags import lead_management_enabled
 from django_filters import rest_framework as filters
 from django.db.models import Q
 from django.core.exceptions import ValidationError
@@ -20,7 +21,11 @@ class CallLogFilter(BaseDateFilter):
         ('rejected', 'Rejected'),
     ])
 
-    lead_status = filters.CharFilter(field_name='lead__status')
+    lead_status = filters.CharFilter(method="filter_lead_status")
+
+    def filter_lead_status(self, queryset, name, value):
+        return queryset.filter(lead__status=value) if lead_management_enabled() else queryset
+
     sla_status = filters.CharFilter(field_name='followup_status__sla_status')
     branch_group = filters.UUIDFilter(field_name='branch__branch_group_id')
 

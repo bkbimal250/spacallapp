@@ -22,6 +22,8 @@ Note:
     Leads are auto-created by DeviceSyncView in the calllogs app.
     This viewset handles manual creation and status updates.
 """
+from apps.common.feature_flags import lead_management_enabled
+from apps.common.retired_features import DisabledFeatureAPIMixin
 
 from rest_framework import viewsets, permissions, filters, status, serializers
 from rest_framework.response import Response
@@ -41,7 +43,8 @@ from core.authentication import DeviceAuthentication
 from core.permissions import IsDevice
 
 
-class LeadManagementViewSet(viewsets.ModelViewSet):
+class LeadManagementViewSet(DisabledFeatureAPIMixin, viewsets.ModelViewSet):
+    feature_policy = staticmethod(lead_management_enabled)
     """
     Lead Management viewset for the web dashboard.
 
@@ -265,7 +268,8 @@ class LeadManagementViewSet(viewsets.ModelViewSet):
         ]
 
 
-class LeadsSyncView(viewsets.ViewSet):
+class LeadsSyncView(DisabledFeatureAPIMixin, viewsets.ViewSet):
+    feature_policy = staticmethod(lead_management_enabled)
     """
     Android App Lead Sync Endpoint.
 

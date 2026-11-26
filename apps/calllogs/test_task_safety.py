@@ -17,6 +17,7 @@ from apps.callrouting.tasks import send_routing_whatsapp_message, process_call_l
 from apps.callrouting.provider import DoubleTickTransientError
 
 
+@override_settings(ENABLE_DOUBLETICK=True, ENABLE_LEAD_MANAGEMENT=True, ENABLE_CALL_ROUTING=True, ENABLE_CALL_ROUTING_WHATSAPP=True)
 class TaskSafetyTests(TransactionTestCase):
     def setUp(self):
         self.branch = Branch.objects.create(spa_name="Offline", code="OFF", city="Test", state="Test", postal_code=400001)
@@ -146,6 +147,8 @@ class TaskSafetyTests(TransactionTestCase):
         for flag, value in [("ENABLE_CALL_ROUTING", False), ("ENABLE_CALL_ROUTING_WHATSAPP", False), ("CALL_ROUTING_DRY_RUN", True)]:
             with override_settings(**{flag: value}):
                 self.assertEqual(send_routing_whatsapp_message(str(message.pk))["status"], "disabled")
+                message.refresh_from_db()
+                self.assertEqual(message.status, "queued")
         self.provider.assert_not_called()
 
     def test_whatsapp_timeout_is_ambiguous_and_never_retried(self):

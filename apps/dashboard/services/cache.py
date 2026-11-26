@@ -1,3 +1,4 @@
+﻿from apps.common.feature_flags import lead_management_enabled
 import hashlib
 import json
 import logging
@@ -15,6 +16,7 @@ def make_cache_key(segment, user, params=None):
     user_id = str(getattr(user, "id", "anonymous"))
     payload = {
         "segment": segment,
+        "lead_management_enabled": lead_management_enabled(),
         "user": user_id,
         "role": role,
         "params": sorted((params or {}).items()),

@@ -1,3 +1,5 @@
+from apps.common.feature_flags import doubletick_enabled
+from apps.common.retired_features import require_feature
 from collections import defaultdict
 
 from django.core.management.base import BaseCommand, CommandError
@@ -20,6 +22,7 @@ class Command(BaseCommand):
         mode.add_argument("--dry-run", action="store_true", help="Report duplicate groups without changing data.")
         mode.add_argument("--commit", action="store_true", help="Merge duplicate customers and reassign related rows.")
 
+    @require_feature(doubletick_enabled, command=True)
     def handle(self, *args, **options):
         dry_run = options["dry_run"]
         groups = self._duplicate_groups()

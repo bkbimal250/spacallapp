@@ -1,4 +1,4 @@
-import time
+﻿import time
 
 from rapidfuzz import fuzz, process
 
@@ -123,34 +123,6 @@ def build_location_candidates():
             area_name=row["area"], location_city_id=row["location_city_id"],
             location_area_id=row["location_area_id"],
         ))
-
-    # Existing manually approved DoubleTick aliases are training examples.
-    try:
-        from apps.doubletick.models import DoubleTickAreaAlias, DoubleTickLeadArea
-
-        for row in DoubleTickLeadArea.objects.filter(
-            is_active=True, is_deleted=False
-        ).values("id", "name", "normalized_name", "city"):
-            candidates.append(_candidate(
-                id=row["id"], name=row["name"], text=row["normalized_name"],
-                type="doubletick_area", lead_area_id=row["id"],
-                area_name=row["name"], city_name=row["city"],
-            ))
-
-        for row in DoubleTickAreaAlias.objects.filter(
-            is_active=True, lead_area__is_active=True, lead_area__is_deleted=False
-        ).values(
-            "id", "alias", "normalized_alias", "lead_area_id",
-            "lead_area__name", "lead_area__city", "channel_id"
-        ):
-            candidates.append(_candidate(
-                id=row["id"], name=row["alias"], text=row["normalized_alias"],
-                type="doubletick_area_alias", lead_area_id=row["lead_area_id"],
-                area_name=row["lead_area__name"], city_name=row["lead_area__city"],
-                channel_id=row["channel_id"],
-            ))
-    except (ImportError, LookupError):
-        pass
 
     _IGNORE_CACHE = {
         normalize_location_name(value) for value in _BUILT_IN_IGNORES
