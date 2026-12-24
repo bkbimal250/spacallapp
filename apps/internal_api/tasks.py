@@ -20,11 +20,25 @@ def _heartbeat(task_name, *, processed=0, error_code="", success=False, lag=None
 def incremental_sync(self):
     if not settings.INTERNAL_SYNC_ENABLED:
         return 0
+    from .services.worker_control import sync_lock
+    with sync_lock() as acquired:
+        return _replay_batch() if acquired else None
+
+
+def _replay_batch():
     from .models import SyncControl
     if not SyncControl.objects.filter(pk=1, enabled=True, paused=False).exists():
-        return 0
+        return None
     from .services.synchronization import process_events
+    from .mongodb import database
     try:
+        db = database()
+        snapshot = db.sync_state.find_one(
+            {"_id": "call_logs", "phase": "complete", "snapshot_complete_at": {"$type": "date"}},
+            {"_id": 1}, max_time_ms=3000,
+        )
+        if not snapshot:
+            return None
         processed = process_events()
         from .models import ChangeEvent
         oldest = ChangeEvent.objects.filter(processed_at__isnull=True).order_by("created_at").values_list("created_at", flat=True).first()
@@ -32,12 +46,11 @@ def incremental_sync(self):
         failed = ChangeEvent.objects.filter(processed_at__isnull=True, attempt_count__gt=0).exists()
         _heartbeat("incremental_sync", processed=processed, error_code="event_retry_pending" if failed else "", success=not failed, lag=lag)
         try:
-            from .mongodb import database
             observed_at = timezone.now()
             state = {"worker_last_seen_at": observed_at, "worker_last_processed_count": processed, "worker_last_lag_seconds": lag, "worker_last_error_code": "event_retry_pending" if failed else ""}
             if not failed:
                 state["worker_last_success_at"] = observed_at
-            database().sync_state.update_one({"_id": "journal"}, {"$set": state}, upsert=True)
+            db.sync_state.update_one({"_id": "journal"}, {"$set": state}, upsert=True)
         except Exception:
             # PostgreSQL heartbeat remains authoritative for the admin dashboard;
             # the Mongo copy is a best-effort signal for company read readiness.
@@ -53,7 +66,9 @@ def reconcile(self):
     if not settings.INTERNAL_SYNC_ENABLED:
         return None
     from .services.synchronization import reconcile_batch
-    return reconcile_batch()
+    from .services.worker_control import sync_lock
+    with sync_lock() as acquired:
+        return reconcile_batch() if acquired else None
 
 
 @shared_task(name="apps.internal_api.tasks.cleanup_audit")

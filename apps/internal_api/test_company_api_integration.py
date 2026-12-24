@@ -104,7 +104,7 @@ class CompanyAPIWorkflowIntegrationTests(TestCase):
         self.db.sync_state.insert_many([
             {"_id": "call_logs", "phase": "complete", "snapshot_complete_at": now},
             {"_id": "journal", "worker_last_seen_at": now, "worker_last_success_at": now, "worker_last_error_code": ""},
-            {"_id": "reconcile", "checked_at": now, "missing": 0, "stale": 0},
+            {"_id": "reconcile", "checked_at": now, "sweep_completed_at": now, "missing": 0, "stale": 0},
         ])
         created = self._create_client("Ready aggregate client", [branch_id], ["call-logs-summary", "unique-numbers"], "full")
         client = CompanyClient.objects.get(client_id=created["client"]["client_id"])
@@ -143,7 +143,7 @@ class CompanyAPIWorkflowIntegrationTests(TestCase):
         from apps.devices.models import Device
         from apps.calllogs.models import CallLog
         from .tasks import incremental_sync, reconcile
-        from .models import SyncHeartbeat
+        from .models import ChangeEvent, SyncHeartbeat
 
         branch = Branch.objects.create(spa_name="Fixture", code="FIX", city="Pune", state="Maharashtra", postal_code=411001)
         device = Device.objects.create(branch=branch, device_id="fixture-device", is_registered=True)
@@ -157,19 +157,57 @@ class CompanyAPIWorkflowIntegrationTests(TestCase):
         self.assertFalse(SyncHeartbeat.objects.exists())
         self.assertEqual(self.management.post(path, {"action": "resume"}).status_code, 200)
         call_command("internal_api_backfill", max_batches=1, sleep_ms=0)
+        self.assertEqual(self.db.sync_state.find_one({"_id": "call_logs"})["processed"], 1)
+        self.assertIsNone(incremental_sync.run())
         call_command("internal_api_backfill", max_batches=20, sleep_ms=0)
-        CallLog.objects.filter(pk=call.pk).update(duration=42)
+
+        other = Branch.objects.create(spa_name="Second fixture", code="FIX2", city="Pune", state="Maharashtra", postal_code=411001)
+        inserted = CallLog(branch=other, device=device, call_time=call.call_time,
+                           duration=5, call_type="incoming", sim_slot=1, phone_number="+12025550124",
+                           call_hash="internal-api-fixture-insert")
+        CallLog.objects.bulk_create([inserted])
         self.assertGreater(incremental_sync.run(), 0)
+        self.assertEqual(self.db.call_logs.count_documents({}), 2)
+        from .services.synchronization import reconcile_batch
+        first_range = reconcile_batch(limit=1)
+        self.assertNotIn("sweep_completed_at", first_range)
+        self.assertNotIn("sweep_completed_at", self.db.sync_state.find_one({"_id": "reconcile"}))
+        self.assertIn("sweep_completed_at", reconcile_batch(limit=1))
+        CallLog.objects.filter(pk=inserted.pk).delete()
+        CallLog.objects.filter(pk=call.pk).update(branch=other, duration=42)
+        from unittest.mock import patch
+        from .services.synchronization import rebuild_unique_number
+
+        def interrupt_move(db, branch_id, number):
+            if branch_id == str(branch.pk):
+                raise RuntimeError("synthetic interruption after the call document moved")
+            return rebuild_unique_number(db, branch_id, number)
+
+        with patch("apps.internal_api.services.synchronization.rebuild_unique_number", side_effect=interrupt_move):
+            incremental_sync.run()
+        self.assertTrue(ChangeEvent.objects.filter(source_id=str(call.pk), processed_at__isnull=True).exists())
+        self.assertGreater(incremental_sync.run(), 0)
+        self.assertEqual(self.db.call_logs.count_documents({}), 1)
+        self.assertEqual(self.db.daily_call_stats.count_documents({"branch_id": str(branch.pk)}), 0)
+        self.assertEqual(self.db.unique_numbers.count_documents({"branch_id": str(branch.pk)}), 0)
+        self.assertEqual(incremental_sync.run(), 0)
         reconcile.run()
+        denied = self._create_client("Previous branch", [str(branch.pk)], ["call-logs"])
+        denied_client = CompanyClient.objects.get(client_id=denied["client"]["client_id"])
+        denied_response = self._call(denied_client.client_id, denied["api_secret"])
+        self.assertEqual(denied_response.status_code, 200)
+        self.assertEqual(self._decrypt(denied_response, denied_client, unwrap_key(denied_client.encrypted_key))["data"], [])
+
         self.assertEqual(self.management.get(path).data["aggregate_readiness"]["state"], "ready")
-        created = self._create_client("Fixture client", [str(branch.pk)], ["call-logs", "call-logs-summary", "unique-numbers"])
+        expected_duration = CallLog.objects.get(pk=call.pk, branch=other).duration
+        created = self._create_client("Fixture client", [str(other.pk)], ["call-logs", "call-logs-summary", "unique-numbers"])
         client = CompanyClient.objects.get(client_id=created["client"]["client_id"])
         for endpoint in ("call-logs", "call-logs/summary", "unique-numbers"):
             response = self._call_endpoint(client.client_id, created["api_secret"], endpoint, {"date_filter": "today"})
             payload = self._decrypt(response, client, unwrap_key(client.encrypted_key))
             self.assertEqual(response.status_code, 200, payload.get("reason"))
             if endpoint == "call-logs/summary":
-                self.assertEqual(payload["data"]["by_type"]["incoming"]["duration_seconds"], 42)
+                self.assertEqual(payload["data"]["by_type"]["incoming"]["duration_seconds"], expected_duration)
             else:
                 self.assertEqual(len(payload["data"]), 1)
 
@@ -192,7 +230,7 @@ class CompanyAPIWorkflowIntegrationTests(TestCase):
         self.db.sync_state.insert_many([
             {"_id": "call_logs", "phase": "complete", "snapshot_complete_at": now},
             {"_id": "journal", "worker_last_success_at": now, "worker_last_error_code": "", "worker_last_lag_seconds": 0},
-            {"_id": "reconcile", "checked_at": now, "missing": 0, "stale": 0},
+            {"_id": "reconcile", "checked_at": now, "sweep_completed_at": now, "missing": 0, "stale": 0},
         ])
         created = self._create_client("Branch A integration", [branch_a])
         client = CompanyClient.objects.get(client_id=created["client"]["client_id"])

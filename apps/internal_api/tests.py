@@ -108,6 +108,39 @@ class SecurityTests(SimpleTestCase):
         self.assertEqual(response["Access-Control-Allow-Origin"], "http://localhost:5173")
         self.assertIn("X-Request-ID", response["Access-Control-Expose-Headers"])
 
+    def test_production_cors_preflight_and_crm_routes(self):
+        from config.settings import prod
+
+        crm = "https://crm.mastercall.in"
+        with override_settings(
+            CORS_ALLOW_ALL_ORIGINS=prod.CORS_ALLOW_ALL_ORIGINS,
+            CORS_ALLOWED_ORIGINS=[crm],
+            CORS_ALLOW_HEADERS=prod.CORS_ALLOW_HEADERS,
+            MIDDLEWARE=prod.MIDDLEWARE,
+            INTERNAL_API_ENABLED=False,
+        ):
+            http = DjangoClient()
+            for path, method, headers in (
+                ("/api/internal/v1/call-logs/", "GET", "x-client-id,x-api-secret"),
+                ("/api/admin/internal-api/synchronization/", "POST", "authorization,content-type"),
+                ("/api/v1/calllogs/sync/", "POST", "x-device-id,x-device-secret,content-type"),
+            ):
+                with self.subTest(path=path):
+                    response = http.options(path, HTTP_ORIGIN=crm,
+                        HTTP_ACCESS_CONTROL_REQUEST_METHOD=method,
+                        HTTP_ACCESS_CONTROL_REQUEST_HEADERS=headers)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response["Access-Control-Allow-Origin"], crm)
+                    self.assertTrue(set(headers.split(",")) <= set(response["Access-Control-Allow-Headers"].split(", ")))
+                    denied = http.options(path, HTTP_ORIGIN="https://untrusted.example",
+                        HTTP_ACCESS_CONTROL_REQUEST_METHOD=method)
+                    self.assertNotIn("Access-Control-Allow-Origin", denied)
+            response = http.get("/api/internal/v1/call-logs/", HTTP_ORIGIN=crm)
+            self.assertEqual(response.status_code, 404)
+            self.assertEqual(response["Access-Control-Allow-Origin"], crm)
+        self.assertEqual(resolve("/api/v1/calllogs/").url_name, "calllog-list")
+        self.assertEqual(resolve("/api/v1/calllogs/sync/").url_name, "device-sync")
+
     @override_settings(INTERNAL_API_ENABLED=True)
     def test_unknown_credentials_minimal_error(self):
         with patch("apps.internal_api.views.authenticate", return_value=None), patch("apps.internal_api.views.database") as db:

@@ -160,7 +160,7 @@ export default function ApiTesterPanel({ clients = [], branches = [], branchesTr
         if (!secretRef.current.trim()) return 'Enter the client API secret.';
         if (chosen.filters.phone && phone.trim() && !/^\+[1-9]\d{7,14}$/.test(phone.trim())) return 'Use international phone format, for example +919876543210.';
         if (chosen.filters.phoneRequired && !phone.trim()) return 'Enter an international phone number for this endpoint.';
-        if (chosen.filters.phone && phone.trim() && selectedClient?.phone_access !== 'full') return 'This client has masked phone access. Full phone access is required for number lookup.';
+        if (chosen.filters.phone && phone.trim() && selectedClient && selectedClient.phone_access !== 'full') return 'This client has masked phone access. Full phone access is required for number lookup.';
         if (chosen.filters.search && !search.trim()) return 'Enter a search term.';
         if (chosen.filters.date && dateFilter === 'custom' && (!dateFrom || !dateTo || dateFrom > dateTo)) return 'Choose a valid custom date range with both dates.';
         if (chosen.filters.pagination && (!Number.isInteger(Number(pageSize)) || Number(pageSize) < 1 || Number(pageSize) > Math.min(200, selectedClient?.max_page_size || 200))) return `Page size must be between 1 and ${Math.min(200, selectedClient?.max_page_size || 200)}.`;
@@ -181,7 +181,7 @@ export default function ApiTesterPanel({ clients = [], branches = [], branchesTr
         const started = performance.now();
         const requestedAt = new Date().toISOString();
         try {
-            const response = await fetch(url, { method: chosen.methods, headers: { 'X-Client-ID': clientId.trim(), 'X-API-Secret': secretRef.current }, cache: 'no-store', signal: controller.signal });
+            const response = await fetch(url, { method: chosen.methods, headers: { 'X-Client-ID': clientId.trim(), 'X-API-Secret': secretRef.current }, cache: 'no-store', redirect: 'error', signal: controller.signal });
             const duration = Math.round(performance.now() - started);
             const receivedAt = new Date().toISOString();
             const rawText = await response.text();
@@ -189,6 +189,7 @@ export default function ApiTesterPanel({ clients = [], branches = [], branchesTr
             try { envelope = JSON.parse(rawText); } catch { envelope = { error: rawText || 'The server returned an empty response.' }; }
             let body = envelope;
             let decryptError = '';
+            envelope = envelope && typeof envelope === 'object' ? envelope : { data: envelope };
             if (envelope.encrypted === true) {
                 body = null;
                 if (!keyRef.current) decryptError = 'Enter the client encryption key to decrypt the response. The encrypted envelope is still available.';
@@ -213,9 +214,13 @@ export default function ApiTesterPanel({ clients = [], branches = [], branchesTr
             if (response.status >= 400) setError(errorDetail(response.status, body || envelope));
             setResponseTab(body ? 'decrypted' : 'encrypted');
         } catch (requestError) {
-            if (!controller.signal.aborted) setError(requestError instanceof TypeError ? 'Could not reach the company API. Confirm the API origin and server connectivity.' : requestError.message || errorMessage(requestError, 'The request failed before a response was received.'));
-            else setLastCancelled(true);
-        } finally { if (!controller.signal.aborted) setBusy(false); else setBusy(false); }
+            if (!controller.signal.aborted) setError(requestError instanceof TypeError ? 'The browser could not read a response. Check DevTools Network for an OPTIONS preflight failure, redirect, or connection error.' : requestError.message || errorMessage(requestError, 'The request failed before a response was received.'));
+        } finally {
+            if (requestRef.current === controller) {
+                requestRef.current = null;
+                setBusy(false);
+            }
+        }
     };
 
     const cancel = () => { if (requestRef.current) { requestRef.current.abort(); requestRef.current = null; setBusy(false); setLastCancelled(true); setNotice('Request cancelled.'); } };
@@ -273,7 +278,7 @@ export default function ApiTesterPanel({ clients = [], branches = [], branchesTr
 
                     <div className="grid gap-3 sm:grid-cols-2">
                         {chosen.filters.callType && <Field label="Call type"><Select value={callType} onChange={event => setCallType(event.target.value)}><option value="">Any call type</option><option value="incoming">Incoming</option><option value="outgoing">Outgoing</option><option value="missed">Missed</option><option value="rejected">Rejected</option></Select></Field>}
-                        {chosen.filters.phone && <Field label={chosen.filters.phoneRequired ? 'Phone number (required)' : 'Phone number'} hint={selectedClient?.phone_access === 'full' ? 'International format with country code, for example +919876543210.' : 'This client has masked phone access; choose a full-access client to use phone lookup.'}><Input value={phone} disabled={selectedClient?.phone_access !== 'full'} onChange={event => setPhone(event.target.value)} placeholder="+919876543210" inputMode="tel" /></Field>}
+                        {chosen.filters.phone && <Field label={chosen.filters.phoneRequired ? 'Phone number (required)' : 'Phone number'} hint={(!selectedClient || selectedClient.phone_access === 'full') ? 'International format with country code, for example +919876543210.' : 'This client has masked phone access; choose a full-access client to use phone lookup.'}><Input value={phone} disabled={Boolean(selectedClient && selectedClient.phone_access !== 'full')} onChange={event => setPhone(event.target.value)} placeholder="+919876543210" inputMode="tel" /></Field>}
                         {chosen.filters.search && <Field label="Search term (required)"><Input value={search} onChange={event => setSearch(event.target.value)} placeholder="Name or international phone prefix" /></Field>}
                         {chosen.filters.category && <Field label="Search category"><Select value={category} onChange={event => setCategory(event.target.value)}><option value="">All preview categories</option>{['call_logs', 'branches', 'countries', 'states', 'cities', 'areas'].map(value => <option key={value} value={value}>{displayName(value)}</option>)}</Select></Field>}
                     </div>

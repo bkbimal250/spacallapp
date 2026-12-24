@@ -18,9 +18,10 @@ const mongodbDetail = {
 };
 const readinessDetail = {
     synchronization_disabled_or_paused: 'Synchronization is disabled or capture is paused.',
+    mongodb_sync_state_unavailable: 'MongoDB responds to ping, but synchronization state could not be read.',
     historical_snapshot_incomplete: 'The historical snapshot and rollups have not completed.',
     worker_heartbeat_missing_stale_or_failed: 'Worker heartbeat is missing, stale, or reports an error.',
-    reconciliation_unavailable_or_stale: 'A recent reconciliation is not available.',
+    reconciliation_unavailable_or_stale: 'Waiting for a complete reconciliation scan or a fresh checkpoint.',
     reconciliation_gaps: 'Reconciliation found missing or stale records.',
     journal_backlog: 'Journal replay is behind.',
 };
@@ -47,7 +48,7 @@ export default function SyncPanel({ sync, onChanged, notify }) {
         disable_capture: sync.capture_enabled,
         pause: sync.capture_enabled && !sync.paused,
         resume: sync.capture_enabled && sync.paused,
-        trigger: sync.capture_enabled && !sync.paused,
+        trigger: sync.capture_enabled && !sync.paused && sync.snapshot_state?.complete,
     };
     return <div className="space-y-4">
         {sync.mongodb === 'up' && !sync.snapshot_state?.complete && <Card title="Initialize call data">
@@ -82,8 +83,8 @@ export default function SyncPanel({ sync, onChanged, notify }) {
         </Card>
         <Card title="Authorized recovery actions" description="Only actions currently supported by the Super Admin backend are shown. Enabling capture and replay can write to the configured MongoDB destination.">
             <p className="mb-3 text-xs text-text-secondary">The backend reports pause control state, not a live Celery worker heartbeat. “Unpaused” does not verify a worker process is online.</p>
-            <div className="grid gap-3 sm:grid-cols-2">{actions.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"><div className="min-w-0"><p className="font-medium">{item.label}</p><p className="mt-1 text-xs text-text-secondary">{item.help}</p></div><Button variant={item.id.includes('disable') ? 'danger' : 'quiet'} disabled={!sync.configured || busy || !available[item.id]} onClick={() => run(item.id)}>{item.label}</Button></div>)}</div>
-            {!sync.configured && <p className="mt-3 rounded-lg bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">Controls are disabled because INTERNAL_SYNC_ENABLED is off. The company API flag is independent, and the frontend will not change either flag.</p>}
+            <div className="grid gap-3 sm:grid-cols-2">{actions.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"><div className="min-w-0"><p className="font-medium">{item.label}</p><p className="mt-1 text-xs text-text-secondary">{item.help}</p></div><Button variant={item.id.includes('disable') ? 'danger' : 'quiet'} disabled={busy || !available[item.id] || (!sync.configured && !['disable_capture', 'pause'].includes(item.id))} onClick={() => run(item.id)}>{item.label}</Button></div>)}</div>
+            {!sync.configured && <p className="mt-3 rounded-lg bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">Enable synchronization in the backend configuration to start capture, resume or queue replay. Emergency pause and disable remain available.</p>}
         </Card>
     </div>;
 }

@@ -94,7 +94,7 @@ class ManagementWorkflowTests(TestCase):
         state = {
             "journal": {"last_synced_at": checked_at},
             "call_logs": {"phase": "complete", "snapshot_complete_at": checked_at, "source_total": 0, "processed": 0, "daily_complete_at": checked_at, "aggregated_days": 2, "aggregated_numbers": 3},
-            "reconcile": {"checked_at": checked_at, "missing": 0, "stale": 0},
+            "reconcile": {"checked_at": checked_at, "sweep_completed_at": checked_at, "missing": 0, "stale": 0},
         }
         db.sync_state.find_one.side_effect = lambda query, *_args, **_kwargs: state[query["_id"]]
         db.command.return_value = {"ok": 1}
@@ -112,6 +112,45 @@ class ManagementWorkflowTests(TestCase):
         self.assertEqual(status.data["failed_events"][0]["last_error_code"], "TimeoutError")
         self.assertNotIn("old_data", status.data["failed_events"][0])
         self.assertEqual(status.data["aggregate_readiness"]["reason"], "journal_backlog")
+
+    @override_settings(INTERNAL_SYNC_ENABLED=True)
+    def test_capture_and_worker_controls_share_persisted_state(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        path = f"{MANAGEMENT}synchronization/"
+        with self.assertRaisesMessage(CommandError, "Enable journal capture"):
+            call_command("internal_api_worker", "resume")
+        self.assertFalse(SyncControl.objects.exists())
+        self.assertTrue(self.http.post(path, {"action": "enable_capture"}).data["paused"])
+        call_command("internal_api_worker", "resume")
+        before = SyncControl.objects.get(pk=1).updated_at
+        self.assertFalse(self.http.post(path, {"action": "enable_capture"}).data["paused"])
+        self.assertEqual(SyncControl.objects.get(pk=1).updated_at, before)
+        with override_settings(INTERNAL_SYNC_ENABLED=False):
+            call_command("internal_api_worker", "pause")
+            self.assertEqual(self.http.post(path, {"action": "disable_capture"}).status_code, 200)
+        control = SyncControl.objects.get(pk=1)
+        self.assertFalse(control.enabled)
+        self.assertTrue(control.paused)
+
+    @override_settings(INTERNAL_SYNC_ENABLED=True)
+    def test_sync_tasks_skip_when_another_postgresql_session_has_lock(self):
+        from django.db import connection
+        from .services.worker_control import SYNC_LOCK_ID
+        from .tasks import incremental_sync, reconcile
+
+        separate = connection.copy()
+        try:
+            with separate.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_lock(%s)", [SYNC_LOCK_ID])
+            with patch("apps.internal_api.mongodb.database") as get_database:
+                self.assertIsNone(incremental_sync.run())
+                self.assertIsNone(reconcile.run())
+                get_database.assert_not_called()
+            self.assertFalse(SyncHeartbeat.objects.exists())
+        finally:
+            separate.close()
 
     def test_create_policy_rotation_disable_and_permanent_revocation(self):
         branch_id = "00000000-0000-0000-0000-000000000011"

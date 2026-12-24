@@ -15,6 +15,7 @@ from apps.locations.models import Area, City, State
 from apps.internal_api.mongodb import database
 from apps.internal_api.models import SyncControl
 from apps.internal_api.services.aggregation import first_day, next_day, rebuild_day, rebuild_unique_batch
+from apps.internal_api.services.worker_control import sync_lock
 
 
 def _country_id(name):
@@ -80,6 +81,12 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         if not settings.INTERNAL_SYNC_ENABLED:
             raise CommandError("Enable INTERNAL_SYNC_ENABLED for explicit backfill")
+        with sync_lock() as acquired:
+            if not acquired:
+                raise CommandError("Another synchronization operation is running. Retry this batch later.")
+            self._backfill(**options)
+
+    def _backfill(self, **options):
         if not SyncControl.objects.filter(pk=1, enabled=True, paused=False).exists():
             raise CommandError("Enable journal capture and resume replay before starting backfill")
         if options["max_batches"] < 1 or not 0 <= options["sleep_ms"] <= 60000:
@@ -139,6 +146,8 @@ class Command(BaseCommand):
             for _ in range(options["max_batches"]):
                 if lost.is_set():
                     raise CommandError("Backfill lease lost")
+                if not SyncControl.objects.filter(pk=1, enabled=True, paused=False).exists():
+                    raise CommandError("Replay was paused or capture disabled. Snapshot checkpoint retained.")
                 if phase == "calls":
                     phase = self._calls(db, token)
                 elif phase == "days":

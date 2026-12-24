@@ -325,6 +325,8 @@ INTERNAL_API_MASTER_KEY = env("INTERNAL_API_MASTER_KEY", default="")
 INTERNAL_API_CURSOR_SIGNING_KEY = env("INTERNAL_API_CURSOR_SIGNING_KEY", default="")
 INTERNAL_API_AUDIT_RETENTION_DAYS = env.int("INTERNAL_API_AUDIT_RETENTION_DAYS", default=30)
 if INTERNAL_API_ENABLED or INTERNAL_SYNC_ENABLED:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", INTERNAL_SYNC_QUEUE) or INTERNAL_SYNC_QUEUE in ("celery", CELERY_TASK_DEFAULT_QUEUE):
+        raise ValueError("Internal API synchronization requires a distinct, application-owned queue")
     CELERY_TASK_QUEUES += (Queue(INTERNAL_SYNC_QUEUE),)
 CELERY_WORKER_CONCURRENCY = 1
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
@@ -391,12 +393,12 @@ if INTERNAL_SYNC_ENABLED:
     CELERY_BEAT_SCHEDULE["internal-api-incremental"] = {
         "task": "apps.internal_api.tasks.incremental_sync",
         "schedule": INTERNAL_SYNC_INTERVAL_SECONDS,
-        "options": {"queue": INTERNAL_SYNC_QUEUE},
+        "options": {"queue": INTERNAL_SYNC_QUEUE, "expires": INTERNAL_SYNC_INTERVAL_SECONDS},
     }
     CELERY_BEAT_SCHEDULE["internal-api-reconcile"] = {
         "task": "apps.internal_api.tasks.reconcile",
         "schedule": 300.0,
-        "options": {"queue": INTERNAL_SYNC_QUEUE},
+        "options": {"queue": INTERNAL_SYNC_QUEUE, "expires": 300},
     }
     CELERY_BEAT_SCHEDULE["internal-api-journal-retention"] = {
         "task": "apps.internal_api.tasks.cleanup_journal",

@@ -1,6 +1,6 @@
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
-from apps.internal_api.models import SyncControl
+from apps.internal_api.services.worker_control import SyncControlError, change_control
 
 
 class Command(BaseCommand):
@@ -12,8 +12,10 @@ class Command(BaseCommand):
         group.add_argument("--disable", action="store_true")
 
     def handle(self, *args, **options):
-        control, _ = SyncControl.objects.get_or_create(pk=1, defaults={"enabled": False, "paused": True})
-        control.enabled = bool(options["enable"])
-        control.paused = True
-        control.save(update_fields=["enabled", "paused", "updated_at"])
-        self.stdout.write("Capture enabled; worker paused" if control.enabled else "Capture disabled; worker paused")
+        try:
+            control = change_control("enable_capture" if options["enable"] else "disable_capture")
+        except SyncControlError as exc:
+            raise CommandError(str(exc)) from exc
+        capture = "enabled" if control.enabled else "disabled"
+        replay = "paused" if control.paused else "resumed"
+        self.stdout.write(f"Journal capture {capture}. Replay control {replay}.")

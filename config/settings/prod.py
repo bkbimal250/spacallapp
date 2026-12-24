@@ -5,8 +5,7 @@ DEBUG = False
 # Pull allowed hosts from .env (comma-separated list)
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=['apibackend.mastercall.in','crm.mastercall.in', 'localhost', '127.0.0.1'])
 
-# Temporarily allowing all origins to debug the "Network Error" on login
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[
     'https://crm.mastercall.in',
 ])
@@ -20,6 +19,7 @@ CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[
 
 # Use WhiteNoise for static files in production
 # Insert it after SecurityMiddleware
+MIDDLEWARE = list(MIDDLEWARE)
 if "whitenoise.middleware.WhiteNoiseMiddleware" not in MIDDLEWARE:
     index = MIDDLEWARE.index("django.middleware.security.SecurityMiddleware")
     MIDDLEWARE.insert(index + 1, "whitenoise.middleware.WhiteNoiseMiddleware")
@@ -43,6 +43,8 @@ CORS_ALLOW_HEADERS = [
     "origin",
     "user-agent",
     "x-csrftoken",
+    "x-client-id",
+    "x-api-secret",
     "x-device-id",
     "x-device-secret",
     "x-doubletick-secret",

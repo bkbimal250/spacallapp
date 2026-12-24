@@ -57,6 +57,9 @@ def rebuild_day(db, branch_id, day, *, max_time_ms=30000):
         [{"$match": match}, {"$group": {"_id": "$call_type", "calls": {"$sum": 1}, "duration_seconds": {"$sum": "$duration_seconds"}}}],
         maxTimeMS=max_time_ms,
     ))
+    if not types:
+        db.daily_call_stats.delete_one({"branch_id": branch_id, "date": day})
+        return count
     by_type = {row["_id"]: {"calls": row["calls"], "duration_seconds": row["duration_seconds"]} for row in types}
     db.daily_call_stats.replace_one(
         {"branch_id": branch_id, "date": day},

@@ -9,10 +9,12 @@ from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from kombu.exceptions import OperationalError
 
 from apps.common.permissions import IsSuperAdmin
 from .models import APIAudit, APIClient, APISecurityAudit, ChangeEvent, SyncControl, SyncHeartbeat
 from .security import issue_encryption_key, issue_secret
+from .services.worker_control import CONTROL_ACTIONS, SyncControlError, change_control
 
 
 ENDPOINTS = {"countries", "states", "cities", "areas", "branches", "call-logs", "call-logs-summary", "unique-numbers", "unique-numbers-history", "search", "analytics-daily", "health"}
@@ -260,6 +262,7 @@ class SyncView(ManagementBase):
             "failed_events": failed_events,
             "mongodb": "not_configured" if not settings.INTERNAL_MONGODB_URI else "unreachable",
             "mongodb_reason": "uri_missing" if not settings.INTERNAL_MONGODB_URI else "connection_failed",
+            "mongodb_state_error": None,
             "sync_state": None, "snapshot_state": None, "reconcile_state": None,
             "worker_heartbeat": None,
         }
@@ -301,8 +304,9 @@ class SyncView(ManagementBase):
                 snapshot["complete"] = snapshot.get("phase") == "complete" and bool(snapshot.get("snapshot_complete_at"))
             payload["snapshot_state"] = snapshot
             payload["reconcile_state"] = db.sync_state.find_one({"_id": "reconcile"}, {"_id": 0})
-        except Exception:
-            pass
+        except Exception as exc:
+            if payload["mongodb"] == "up":
+                payload["mongodb_state_error"] = type(exc).__name__
         reconcile = payload["reconcile_state"]
         if reconcile and reconcile.get("checked_at"):
             reconcile_age = max(0, int((now - reconcile["checked_at"]).total_seconds()))
@@ -312,6 +316,9 @@ class SyncView(ManagementBase):
         if payload["mongodb"] != "up":
             readiness = "unavailable"
             reason = "mongodb_unconfigured" if payload["mongodb"] == "not_configured" else "mongodb_unreachable"
+        elif payload["mongodb_state_error"]:
+            readiness = "unavailable"
+            reason = "mongodb_sync_state_unavailable"
         elif not payload["configured"] or not payload["capture_enabled"] or payload["paused"]:
             readiness = "not_ready"
             reason = "synchronization_disabled_or_paused"
@@ -324,10 +331,10 @@ class SyncView(ManagementBase):
         elif not heartbeat_status or not heartbeat_status["fresh"] or heartbeat_status["last_error_code"]:
             readiness = "unverified"
             reason = "worker_heartbeat_missing_stale_or_failed"
-        elif not reconcile or not reconcile.get("checked_at") or not reconcile.get("fresh"):
+        elif not reconcile or not reconcile.get("sweep_completed_at") or not reconcile.get("fresh"):
             readiness = "unverified"
             reason = "reconciliation_unavailable_or_stale"
-        elif int(reconcile.get("missing", 0)) or int(reconcile.get("stale", 0)):
+        elif any(reconcile.get(field, 0) for field in ("missing", "stale", "sweep_missing", "sweep_stale")):
             readiness = "not_ready"
             reason = "reconciliation_gaps"
         else:
@@ -338,30 +345,29 @@ class SyncView(ManagementBase):
 
     def post(self, request):
         action = request.data.get("action")
-        if action not in ("enable_capture", "disable_capture", "pause", "resume", "trigger"):
+        if action not in (*CONTROL_ACTIONS, "trigger"):
             return Response({"error": "Invalid action"}, status=400)
-        if not settings.INTERNAL_SYNC_ENABLED:
-            return Response({"error": "INTERNAL_SYNC_ENABLED is false"}, status=409)
-        control, _ = SyncControl.objects.get_or_create(pk=1, defaults={"enabled": False, "paused": True})
-        if action == "enable_capture":
-            control.enabled, control.paused = True, True
-            control.save(update_fields=["enabled", "paused", "updated_at"])
-        elif action == "disable_capture":
-            control.enabled, control.paused = False, True
-            control.save(update_fields=["enabled", "paused", "updated_at"])
-        elif action == "pause":
-            control.paused = True
-            control.save(update_fields=["paused", "updated_at"])
-        elif action == "resume":
-            if not control.enabled:
-                return Response({"error": "Enable capture first"}, status=409)
-            control.paused = False
-            control.save(update_fields=["paused", "updated_at"])
+        if action in CONTROL_ACTIONS:
+            try:
+                control = change_control(action)
+            except SyncControlError as exc:
+                return Response({"error": str(exc)}, status=409)
         else:
-            if not control.enabled or control.paused:
-                return Response({"error": "Synchronization is paused"}, status=409)
+            control = SyncControl.objects.filter(pk=1, enabled=True, paused=False).first()
+            if not settings.INTERNAL_SYNC_ENABLED or not control:
+                return Response({"error": "Configure sync, enable capture and resume replay first"}, status=409)
+            try:
+                from .mongodb import database
+                snapshot = database().sync_state.find_one({"_id": "call_logs", "phase": "complete", "snapshot_complete_at": {"$type": "date"}}, {"_id": 1}, max_time_ms=3000)
+            except Exception:
+                return Response({"error": "Could not verify the MongoDB snapshot"}, status=503)
+            if not snapshot:
+                return Response({"error": "Complete the historical snapshot before replaying the journal"}, status=409)
             from .tasks import incremental_sync
-            incremental_sync.apply_async(queue=settings.INTERNAL_SYNC_QUEUE)
+            try:
+                incremental_sync.apply_async(queue=settings.INTERNAL_SYNC_QUEUE, expires=120)
+            except OperationalError:
+                return Response({"error": "The synchronization message broker is unavailable"}, status=503)
         self.audit(request, None, f"sync_{action}")
         return Response({"action": action, "capture_enabled": control.enabled, "paused": control.paused})
 

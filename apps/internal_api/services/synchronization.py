@@ -137,20 +137,52 @@ def process_events():
 
 
 def reconcile_batch(limit=1000):
-    """Read-only bounded rolling UUID comparison; never mutates source records."""
+    """Compare one range without publishing a clean result before a full sweep."""
     if not settings.INTERNAL_SYNC_ENABLED or not SyncControl.objects.filter(pk=1, enabled=True, paused=False).exists():
         return None
     db = database()
-    if not db.sync_state.find_one({"_id": "call_logs", "snapshot_complete_at": {"$exists": True}}):
+    if not db.sync_state.find_one({"_id": "call_logs", "phase": "complete", "snapshot_complete_at": {"$type": "date"}}):
         return None
+    zero = "00000000-0000-0000-0000-000000000000"
     state = db.sync_state.find_one({"_id": "reconcile"}) or {}
-    after = state.get("after_id", "00000000-0000-0000-0000-000000000000")
-    source = [str(pk) for pk in CallLog.objects.filter(pk__gt=UUID(after)).order_by("pk").values_list("pk", flat=True)[:limit]]
-    destination = [row["source_id"] for row in db.call_logs.find({"source_id": {"$gt": after}}, {"source_id": 1, "_id": 0}, max_time_ms=10000).sort("source_id", 1).limit(limit)]
-    upper = min(source[-1], destination[-1]) if source and destination else (source[-1] if source else (destination[-1] if destination else None))
-    source_set = {pk for pk in source if upper and pk <= upper}
-    destination_set = {pk for pk in destination if upper and pk <= upper}
-    result = {"missing": len(source_set - destination_set), "stale": len(destination_set - source_set), "checked_at": datetime.now(timezone.utc)}
-    result["after_id"] = upper or "00000000-0000-0000-0000-000000000000"
+    # Legacy checkpoints only measured the most recent range, so restart once.
+    after = state.get("after_id", zero) if state.get("sweep_version") == 1 else zero
+    fields = ("branch_id", "phone_number", "call_type", "call_time", "duration_seconds")
+    source_rows = list(CallLog.objects.filter(pk__gt=UUID(after)).order_by("pk").values_list(
+        "pk", "branch_id", "phone_number", "call_type", "call_time", "duration"
+    )[:limit + 1])
+    mongo_rows = list(db.call_logs.find(
+        {"source_id": {"$gt": after}}, {"source_id": 1, "_id": 0, **dict.fromkeys(fields, 1)}, max_time_ms=10000
+    ).sort("source_id", 1).limit(limit + 1))
+    bounds = []
+    if len(source_rows) > limit:
+        bounds.append(str(source_rows[limit - 1][0]))
+    if len(mongo_rows) > limit:
+        bounds.append(mongo_rows[limit - 1]["source_id"])
+    upper = min(bounds) if bounds else None
+
+    def bson_time(value):
+        return value.replace(microsecond=value.microsecond // 1000 * 1000)
+
+    source = {
+        str(pk): (str(branch) if branch else None, phone, kind, bson_time(stamp), duration)
+        for pk, branch, phone, kind, stamp, duration in source_rows if upper is None or str(pk) <= upper
+    }
+    destination = {
+        row["source_id"]: tuple(row.get(field) for field in fields)
+        for row in mongo_rows if upper is None or row["source_id"] <= upper
+    }
+    missing = len(source.keys() - destination.keys())
+    stale = len(destination.keys() - source.keys()) + sum(
+        source[pk] != destination[pk] for pk in source.keys() & destination.keys()
+    )
+    missing += int(state.get("sweep_missing", 0)) if after != zero else 0
+    stale += int(state.get("sweep_stale", 0)) if after != zero else 0
+    now = datetime.now(timezone.utc)
+    result = {"checked_at": now, "after_id": upper or zero, "sweep_version": 1}
+    if upper:
+        result.update(sweep_missing=missing, sweep_stale=stale)
+    else:
+        result.update(missing=missing, stale=stale, sweep_completed_at=now, sweep_missing=0, sweep_stale=0)
     db.sync_state.update_one({"_id": "reconcile"}, {"$set": result}, upsert=True)
     return result

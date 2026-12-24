@@ -32,11 +32,14 @@ def assert_read_ready(db, now=None):
         raise AggregateNotReady("synchronization_event_retry_pending")
     if int(journal.get("worker_last_lag_seconds", 0)) > max(120, settings.INTERNAL_SYNC_INTERVAL_SECONDS * 5):
         raise AggregateNotReady("journal_backlog")
-    reconcile = db.sync_state.find_one({"_id": "reconcile"}, {"_id": 0, "checked_at": 1, "missing": 1, "stale": 1}, max_time_ms=3000) or {}
+    reconcile = db.sync_state.find_one({"_id": "reconcile"}, {
+        "_id": 0, "checked_at": 1, "sweep_completed_at": 1, "missing": 1, "stale": 1,
+        "sweep_missing": 1, "sweep_stale": 1,
+    }, max_time_ms=3000) or {}
     checked_at = reconcile.get("checked_at")
-    if not checked_at or (now - checked_at).total_seconds() > 900:
+    if not reconcile.get("sweep_completed_at") or not checked_at or (now - checked_at).total_seconds() > 900:
         raise AggregateNotReady("reconciliation_missing_or_stale")
-    if int(reconcile.get("missing", 0)) or int(reconcile.get("stale", 0)):
+    if any(reconcile.get(field, 0) for field in ("missing", "stale", "sweep_missing", "sweep_stale")):
         raise AggregateNotReady("reconciliation_gaps")
 
 
