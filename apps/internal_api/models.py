@@ -10,7 +10,7 @@ def new_client_id():
 
 
 class APIClient(models.Model):
-    """Credential and access policy live in PostgreSQL, never MongoDB."""
+    """Company API credentials and access policy."""
 
     client_id = models.CharField(max_length=40, unique=True, default=new_client_id)
     name = models.CharField(max_length=160)
@@ -57,41 +57,3 @@ class APISecurityAudit(models.Model):
     metadata = models.JSONField(default=dict, blank=True)
     request_id = models.UUIDField(default=uuid.uuid4, unique=True)
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
-
-
-class SyncControl(models.Model):
-    # Database-level switch consulted by the PostgreSQL change trigger.
-    enabled = models.BooleanField(default=False)
-    paused = models.BooleanField(default=False)
-    updated_at = models.DateTimeField(auto_now=True)
-
-
-class ChangeEvent(models.Model):
-    entity = models.CharField(max_length=20)
-    source_id = models.CharField(max_length=40)
-    action = models.CharField(max_length=10)
-    old_data = models.JSONField(null=True, blank=True)
-    new_data = models.JSONField(null=True, blank=True)
-    created_at = models.DateTimeField(default=timezone.now)
-    processed_at = models.DateTimeField(null=True, blank=True)
-    attempt_count = models.PositiveIntegerField(default=0)
-    last_attempt_at = models.DateTimeField(null=True, blank=True)
-    last_error_code = models.CharField(max_length=80, blank=True, default="")
-
-    class Meta:
-        indexes = [models.Index(fields=["id"], name="internal_event_pending", condition=models.Q(processed_at__isnull=True))]
-
-
-class SyncHeartbeat(models.Model):
-    """Last observed synchronization task state; no call data is stored here."""
-
-    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
-    task_name = models.CharField(max_length=80, blank=True, default="")
-    last_seen_at = models.DateTimeField(null=True, blank=True)
-    last_success_at = models.DateTimeField(null=True, blank=True)
-    last_error_code = models.CharField(max_length=80, blank=True, default="")
-    last_processed_count = models.PositiveIntegerField(default=0)
-    last_lag_seconds = models.PositiveIntegerField(null=True, blank=True)
-
-    class Meta:
-        verbose_name = "Internal API synchronization heartbeat"

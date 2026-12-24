@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import OverviewPanel from './components/OverviewPanel';
 import ClientsPanel from './components/ClientsPanel';
 import AccessPanel from './components/AccessPanel';
-import SyncPanel from './components/SyncPanel';
 import AuditPanel from './components/AuditPanel';
 import DocumentationPanel from './components/DocumentationPanel';
 import ApiTesterPanel from './components/ApiTesterPanel';
@@ -11,7 +10,7 @@ import { useInternalApiDashboard } from './hooks/useInternalApiDashboard';
 
 const tabs = [
     ['overview', 'Overview'], ['clients', 'API clients'], ['access', 'Access policy'],
-    ['sync', 'Synchronization'], ['audit', 'Usage & audit'], ['tester', 'API tester'], ['docs', 'Documentation'],
+    ['audit', 'Usage & audit'], ['tester', 'API tester'], ['docs', 'Documentation'],
 ];
 
 export default function InternalAPI() {
@@ -26,18 +25,17 @@ export default function InternalAPI() {
     }, []);
     useEffect(() => () => window.clearTimeout(toastTimer.current), []);
     const panel = {
-        overview: <OverviewPanel overview={dashboard.overview} sync={dashboard.sync} recentAudit={dashboard.recentAudit} loading={dashboard.loading} />,
+        overview: <OverviewPanel overview={dashboard.overview} recentAudit={dashboard.recentAudit} loading={dashboard.loading} />,
         clients: <ClientsPanel clients={dashboard.clients} branches={dashboard.branches} branchesTruncated={dashboard.branchesTruncated} onChanged={dashboard.refresh} notify={notify} />,
         access: <AccessPanel clients={dashboard.clients} branches={dashboard.branches} />,
-        sync: <SyncPanel sync={dashboard.sync} onChanged={dashboard.refresh} notify={notify} />,
         audit: <AuditPanel clients={dashboard.clients} notify={notify} />,
-        tester: <ApiTesterPanel clients={dashboard.clients} branches={dashboard.branches} branchesTruncated={dashboard.branchesTruncated} apiEnabled={dashboard.sync?.api_enabled} sync={dashboard.sync} onOpenSync={() => setActiveTab("sync")} />,
+        tester: <ApiTesterPanel clients={dashboard.clients} branches={dashboard.branches} branchesTruncated={dashboard.branchesTruncated} apiEnabled={dashboard.overview?.api_enabled} />,
         docs: <DocumentationPanel />,
     }[activeTab];
 
     return <main className="mx-auto max-w-[1600px] space-y-5 p-4 md:p-6">
         <header className="flex flex-wrap items-start justify-between gap-4">
-            <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Platform administration</p><h1 className="mt-1 text-2xl font-semibold text-text-primary sm:text-3xl">Internal API</h1><p className="mt-1 max-w-2xl text-sm text-text-secondary">Manage company credentials, branch access, API usage, and MongoDB sync health.</p></div>
+            <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Platform administration</p><h1 className="mt-1 text-2xl font-semibold text-text-primary sm:text-3xl">Internal API</h1><p className="mt-1 max-w-2xl text-sm text-text-secondary">Manage company credentials, branch access, and API usage.</p></div>
             <Button variant="quiet" disabled={dashboard.loading} onClick={dashboard.refresh}>{dashboard.loading ? 'Refreshing…' : 'Refresh status'}</Button>
         </header>
         {dashboard.error && <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">Some dashboard data could not be loaded: {dashboard.error}. Other sections may remain available.</div>}

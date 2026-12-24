@@ -8,13 +8,11 @@ export const internalApiService = {
     overview: (config) => axiosInstance.get(url('overview/'), config),
     clients: (config) => axiosInstance.get(url('clients/'), config),
     branches: (config) => axiosInstance.get(url('branch-choices/'), config),
-    synchronization: (config) => axiosInstance.get(url('synchronization/'), config),
     audit: (params, config) => axiosInstance.get(url('audit/'), { ...config, params }),
     createClient: (body) => axiosInstance.post(url('clients/'), body),
     updateClient: (id, body) => axiosInstance.patch(url(`clients/${id}/`), body),
     rotate: (id, kind) => axiosInstance.post(url(`clients/${id}/rotate/${kind}/`)),
     revoke: (id, reason) => axiosInstance.post(url(`clients/${id}/revoke/`), { reason }),
-    syncAction: (action) => axiosInstance.post(url('synchronization/'), { action }),
 };
 
 export const errorMessage = (error, fallback) => {

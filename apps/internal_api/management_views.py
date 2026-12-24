@@ -9,12 +9,10 @@ from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from kombu.exceptions import OperationalError
 
 from apps.common.permissions import IsSuperAdmin
-from .models import APIAudit, APIClient, APISecurityAudit, ChangeEvent, SyncControl, SyncHeartbeat
+from .models import APIAudit, APIClient, APISecurityAudit
 from .security import issue_encryption_key, issue_secret
-from .services.worker_control import CONTROL_ACTIONS, SyncControlError, change_control
 
 
 ENDPOINTS = {"countries", "states", "cities", "areas", "branches", "call-logs", "call-logs-summary", "unique-numbers", "unique-numbers-history", "search", "analytics-daily", "health"}
@@ -198,7 +196,7 @@ class OverviewView(ManagementBase):
             "disabled_clients": APIClient.objects.filter(active=False, revoked_at__isnull=True).count(),
             "expired_clients": live_clients.filter(expires_at__lte=timezone.now()).count(),
             "revoked_clients": APIClient.objects.filter(revoked_at__isnull=False).count(),
-            "p95_ms": p95, **stats,
+            "p95_ms": p95, "api_enabled": settings.INTERNAL_API_ENABLED, "postgresql": "up", **stats,
         })
 
 
@@ -238,143 +236,9 @@ class AuditView(ManagementBase):
         return Response({"results": [{"request_id": row.request_id, "client_id": row.client.client_id if row.client else None, "endpoint": row.endpoint, "status": row.status, "duration_ms": row.duration_ms, "created_at": row.created_at} for row in rows], "next_cursor": str(rows[-1].pk) if has_more else None, "security": [{"request_id": row.request_id, "actor_id": row.actor_id, "client_id": row.client.client_id if row.client else None, "action": row.action, "metadata": row.metadata, "created_at": row.created_at} for row in security]})
 
 
-class SyncView(ManagementBase):
-    def get(self, request):
-        control = SyncControl.objects.filter(pk=1).first()
-        heartbeat = SyncHeartbeat.objects.filter(pk=1).first()
-        now = timezone.now()
-        pending_query = ChangeEvent.objects.filter(processed_at__isnull=True)
-        pending_events = pending_query.count()
-        oldest_pending = pending_query.order_by("created_at").values_list("created_at", flat=True).first()
-        lag_seconds = max(0, int((now - oldest_pending).total_seconds())) if oldest_pending else 0
-        failed_events = list(pending_query.filter(attempt_count__gt=0).order_by("-last_attempt_at", "id").values(
-            "id", "entity", "action", "source_id", "created_at", "last_attempt_at", "attempt_count", "last_error_code",
-        )[:50])
-        payload = {
-            "api_enabled": bool(settings.INTERNAL_API_ENABLED),
-            "configured": settings.INTERNAL_SYNC_ENABLED,
-            "control_exists": control is not None,
-            "capture_enabled": bool(control and control.enabled),
-            "paused": bool(not control or control.paused),
-            "pending_events": pending_events,
-            "sync_lag_seconds": lag_seconds,
-            "failed_event_count": pending_query.filter(attempt_count__gt=0).count(),
-            "failed_events": failed_events,
-            "mongodb": "not_configured" if not settings.INTERNAL_MONGODB_URI else "unreachable",
-            "mongodb_reason": "uri_missing" if not settings.INTERNAL_MONGODB_URI else "connection_failed",
-            "mongodb_state_error": None,
-            "sync_state": None, "snapshot_state": None, "reconcile_state": None,
-            "worker_heartbeat": None,
-        }
-        if heartbeat:
-            heartbeat_age = max(0, int((now - heartbeat.last_seen_at).total_seconds())) if heartbeat.last_seen_at else None
-            payload["worker_heartbeat"] = {
-                "task_name": heartbeat.task_name,
-                "last_seen_at": heartbeat.last_seen_at,
-                "last_success_at": heartbeat.last_success_at,
-                "last_error_code": heartbeat.last_error_code,
-                "last_processed_count": heartbeat.last_processed_count,
-                "last_lag_seconds": heartbeat.last_lag_seconds,
-                "age_seconds": heartbeat_age,
-                "fresh": heartbeat_age is not None and heartbeat_age <= max(60, settings.INTERNAL_SYNC_INTERVAL_SECONDS * 3),
-            }
-        try:
-            from .mongodb import database, validate_config
-            from django.core.exceptions import ImproperlyConfigured
-            try:
-                validate_config()
-            except ImproperlyConfigured:
-                payload["mongodb"] = "not_configured"
-                payload["mongodb_reason"] = "configuration_incomplete_or_invalid"
-                raise
-            db = database()
-            db.command("ping")
-            payload["mongodb"] = "up"
-            payload["mongodb_reason"] = "reachable"
-            payload["sync_state"] = db.sync_state.find_one({"_id": "journal"}, {"_id": 0})
-            snapshot = db.sync_state.find_one({"_id": "call_logs"}, {"_id": 0, "lease_owner": 0, "lease_until": 0})
-            if snapshot:
-                total = int(snapshot.get("source_total", 0))
-                calls_done = int(snapshot.get("processed", 0))
-                snapshot["calls_percent"] = min(100, round(calls_done * 100 / total)) if total else (100 if snapshot.get("phase") in ("days", "unique", "complete") else None)
-                snapshot["calls_total"] = total
-                snapshot["calls_processed"] = calls_done
-                snapshot["daily_rollups_processed"] = int(snapshot.get("aggregated_days", 0))
-                snapshot["unique_rollups_processed"] = int(snapshot.get("aggregated_numbers", 0))
-                snapshot["complete"] = snapshot.get("phase") == "complete" and bool(snapshot.get("snapshot_complete_at"))
-            payload["snapshot_state"] = snapshot
-            payload["reconcile_state"] = db.sync_state.find_one({"_id": "reconcile"}, {"_id": 0})
-        except Exception as exc:
-            if payload["mongodb"] == "up":
-                payload["mongodb_state_error"] = type(exc).__name__
-        reconcile = payload["reconcile_state"]
-        if reconcile and reconcile.get("checked_at"):
-            reconcile_age = max(0, int((now - reconcile["checked_at"]).total_seconds()))
-            reconcile["age_seconds"] = reconcile_age
-            reconcile["fresh"] = reconcile_age <= max(900, settings.INTERNAL_SYNC_INTERVAL_SECONDS * 10)
-        heartbeat_status = payload["worker_heartbeat"]
-        if payload["mongodb"] != "up":
-            readiness = "unavailable"
-            reason = "mongodb_unconfigured" if payload["mongodb"] == "not_configured" else "mongodb_unreachable"
-        elif payload["mongodb_state_error"]:
-            readiness = "unavailable"
-            reason = "mongodb_sync_state_unavailable"
-        elif not payload["configured"] or not payload["capture_enabled"] or payload["paused"]:
-            readiness = "not_ready"
-            reason = "synchronization_disabled_or_paused"
-        elif not payload["snapshot_state"] or not payload["snapshot_state"].get("complete"):
-            readiness = "not_ready"
-            reason = "historical_snapshot_incomplete"
-        elif pending_events:
-            readiness = "not_ready"
-            reason = "journal_backlog"
-        elif not heartbeat_status or not heartbeat_status["fresh"] or heartbeat_status["last_error_code"]:
-            readiness = "unverified"
-            reason = "worker_heartbeat_missing_stale_or_failed"
-        elif not reconcile or not reconcile.get("sweep_completed_at") or not reconcile.get("fresh"):
-            readiness = "unverified"
-            reason = "reconciliation_unavailable_or_stale"
-        elif any(reconcile.get(field, 0) for field in ("missing", "stale", "sweep_missing", "sweep_stale")):
-            readiness = "not_ready"
-            reason = "reconciliation_gaps"
-        else:
-            readiness = "ready"
-            reason = "snapshot_journal_and_reconciliation_verified"
-        payload["aggregate_readiness"] = {"state": readiness, "reason": reason}
-        return Response(payload)
-
-    def post(self, request):
-        action = request.data.get("action")
-        if action not in (*CONTROL_ACTIONS, "trigger"):
-            return Response({"error": "Invalid action"}, status=400)
-        if action in CONTROL_ACTIONS:
-            try:
-                control = change_control(action)
-            except SyncControlError as exc:
-                return Response({"error": str(exc)}, status=409)
-        else:
-            control = SyncControl.objects.filter(pk=1, enabled=True, paused=False).first()
-            if not settings.INTERNAL_SYNC_ENABLED or not control:
-                return Response({"error": "Configure sync, enable capture and resume replay first"}, status=409)
-            try:
-                from .mongodb import database
-                snapshot = database().sync_state.find_one({"_id": "call_logs", "phase": "complete", "snapshot_complete_at": {"$type": "date"}}, {"_id": 1}, max_time_ms=3000)
-            except Exception:
-                return Response({"error": "Could not verify the MongoDB snapshot"}, status=503)
-            if not snapshot:
-                return Response({"error": "Complete the historical snapshot before replaying the journal"}, status=409)
-            from .tasks import incremental_sync
-            try:
-                incremental_sync.apply_async(queue=settings.INTERNAL_SYNC_QUEUE, expires=120)
-            except OperationalError:
-                return Response({"error": "The synchronization message broker is unavailable"}, status=503)
-        self.audit(request, None, f"sync_{action}")
-        return Response({"action": action, "capture_enabled": control.enabled, "paused": control.paused})
-
-
 class BranchChoicesView(ManagementBase):
     def get(self, request):
-        import re
+        from .filters import country_id
         from apps.branches.models import Branch
         rows = Branch.objects.filter(is_deleted=False).select_related("location_state", "location_city", "location_area").order_by("spa_name")[:5001]
         result = []
@@ -382,7 +246,7 @@ class BranchChoicesView(ManagementBase):
             state, city, area = branch.location_state, branch.location_city, branch.location_area
             result.append({
                 "id": str(branch.pk), "name": branch.spa_name,
-                "country_id": re.sub(r"[^a-z0-9]+", "-", state.country.casefold()).strip("-") if state and state.country else "",
+                "country_id": country_id(state.country) if state and state.country else "",
                 "state_id": str(state.pk) if state else "",
                 "city_id": str(city.pk) if city else "",
                 "area_id": str(area.pk) if area else "",

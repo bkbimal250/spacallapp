@@ -73,13 +73,13 @@ describe('Internal API request tester', () => {
         view.unmount();
     });
 
-    it('explains the disabled server flag and prevents an API request even when MongoDB is available', async () => {
+    it('explains the disabled server flag and prevents an API request', async () => {
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
         render(<ApiTesterPanel apiEnabled={false} />);
 
         expect(screen.getByRole('status')).toHaveTextContent('Company API is disabled');
-        expect(screen.getByRole('status')).toHaveTextContent('MongoDB being connected does not enable the Company API');
+        expect(screen.getByRole('status')).toHaveTextContent('The backend returns 404 before checking client credentials');
         expect(screen.getByRole('button', { name: 'Send request' })).toBeDisabled();
         expect(fetchMock).not.toHaveBeenCalled();
     });

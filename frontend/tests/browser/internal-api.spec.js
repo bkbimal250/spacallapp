@@ -5,8 +5,7 @@ import { expect, test } from '@playwright/test';
 const clientId = 'mc_browser_test';
 const branchId = '00000000-0000-0000-0000-000000000001';
 const client = { client_id: clientId, name: 'Browser test company', active: true, revoked_at: null, expires_at: null, permissions: ['call-logs'], all_branches: false, branch_ids: [branchId], phone_access: 'masked', ip_allowlist: [], rate_limit_per_minute: 60, max_page_size: 50, max_date_range_days: 31, key_id: 'key-browser-test', policy_version: 1, created_at: '2026-01-01T00:00:00Z' };
-const overview = { clients: 1, active_clients: 1, disabled_clients: 0, revoked_clients: 0, requests: 0, successes: 0, failures: 0, average_ms: 0, p95_ms: 0 };
-const sync = { api_enabled: true, configured: false, capture_enabled: false, paused: true, pending_events: 0, sync_lag_seconds: 0, failed_event_count: 0, failed_events: [], mongodb: 'down', snapshot_state: null, sync_state: null, reconcile_state: null, worker_heartbeat: null, aggregate_readiness: { state: 'not_ready', reason: 'synchronization_disabled_or_paused' } };
+const overview = { api_enabled: true, postgresql: 'up', clients: 1, active_clients: 1, disabled_clients: 0, revoked_clients: 0, requests: 0, successes: 0, failures: 0, average_ms: 0, p95_ms: 0 };
 
 async function encryptedEnvelope(status, requestId) {
     const key = Buffer.alloc(32, 17);
@@ -36,7 +35,6 @@ test('management tabs, client onboarding, authenticated API request and encrypte
             return route.fulfill({ status: 201, json: { client: clients[0], api_secret: 'secret-browser-test', encryption_key_base64: responseFixture.encryptionKey, key_id: clients[0].key_id } });
         }
         if (url.pathname.endsWith('/branch-choices/')) return route.fulfill({ json: { results: [{ id: branchId, name: 'Local test branch', country_id: 'test', state_id: 'test-state', city_id: 'test-city', area_id: '', country: 'Test', state: 'Test', city: 'Test', area: '' }], has_more: false } });
-        if (url.pathname.endsWith('/synchronization/')) return route.fulfill({ json: sync });
         if (url.pathname.endsWith('/audit/')) return route.fulfill({ json: { results: [], security: [], next_cursor: null } });
         return route.fulfill({ status: 404, json: { detail: 'Unexpected management route' } });
     });
@@ -83,10 +81,9 @@ test('API tester blocks requests when backend reports the Company API flag disab
     let companyRequests = 0;
     await page.route('**/api/admin/internal-api/**', async route => {
         const url = new URL(route.request().url());
-        if (url.pathname.endsWith('/overview/')) return route.fulfill({ json: overview });
+        if (url.pathname.endsWith('/overview/')) return route.fulfill({ json: { ...overview, api_enabled: false } });
         if (url.pathname.endsWith('/clients/')) return route.fulfill({ json: { results: [client] } });
         if (url.pathname.endsWith('/branch-choices/')) return route.fulfill({ json: { results: [], has_more: false } });
-        if (url.pathname.endsWith('/synchronization/')) return route.fulfill({ json: { ...sync, api_enabled: false, mongodb: 'up' } });
         return route.fulfill({ json: { results: [], security: [], next_cursor: null } });
     });
     await page.route('**/api/internal/v1/**', async route => {
@@ -96,7 +93,7 @@ test('API tester blocks requests when backend reports the Company API flag disab
 
     await page.goto('/tests/browser/dashboard.html');
     await page.getByRole('button', { name: 'API tester' }).click();
-    await expect(page.getByText('MongoDB being connected does not enable the Company API.')).toBeVisible();
+    await expect(page.getByText('Company API is disabled')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Send request' })).toBeDisabled();
     expect(companyRequests).toBe(0);
 });
@@ -108,7 +105,6 @@ for (const viewport of [{ width: 375, height: 812 }, { width: 768, height: 1024 
             if (url.pathname.endsWith('/overview/')) return route.fulfill({ json: overview });
             if (url.pathname.endsWith('/clients/')) return route.fulfill({ json: { results: [client] } });
             if (url.pathname.endsWith('/branch-choices/')) return route.fulfill({ json: { results: [], has_more: false } });
-            if (url.pathname.endsWith('/synchronization/')) return route.fulfill({ json: sync });
             return route.fulfill({ json: { results: [], security: [], next_cursor: null } });
         });
         await page.setViewportSize(viewport);

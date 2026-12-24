@@ -137,6 +137,13 @@ class CallLog(BaseModel, TimeStampedModel):
     class Meta:
         db_table = "call_logs"
         indexes = [
+            models.Index(fields=["-call_time", "-id"], name="call_api_time_id_idx"),
+            models.Index(fields=["branch", "-call_time", "-id"], name="call_api_branch_time_id_idx"),
+            models.Index(
+                models.Func("phone_number", models.Value("[^0-9]"), models.Value(""), models.Value("g"),
+                            function="regexp_replace", output_field=models.CharField()),
+                models.F("call_time").desc(), models.F("id").desc(), name="call_api_phone_time_idx",
+            ),
             models.Index(fields=["branch", "call_time"]),  # Primary query pattern
             models.Index(fields=["branch", "call_type", "call_time"], name="calllog_branch_type_time_idx"),
             models.Index(fields=["call_time"]),             # Time-range filtering

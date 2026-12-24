@@ -27,6 +27,8 @@ def unwrap_key(wrapped):
 
 
 def encrypt_response(client, payload, *, request_id, status):
+    if not settings.INTERNAL_API_ENCRYPTION_ENABLED:
+        raise ValueError("Internal API response encryption is required")
     nonce = os.urandom(12)
     aad = f"1:{client.client_id}:{client.key_id}:{request_id}:{status}".encode()
     plaintext = json.dumps(payload, separators=(",", ":"), default=str).encode()

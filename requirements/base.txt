@@ -12,7 +12,6 @@ daphne>=4.0.0
 # DATABASE
 # ============================
 psycopg2-binary>=2.9.9
-pymongo>=4.8,<5
 cryptography>=43,<47
 
 # ============================

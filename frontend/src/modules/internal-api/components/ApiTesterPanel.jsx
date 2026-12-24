@@ -22,24 +22,10 @@ const ERROR_LABELS = {
     503: 'The service is unavailable.',
 };
 const REASON_LABELS = {
-    mongodb_not_configured: 'MongoDB is not configured on the API server.',
-    mongodb_unreachable: 'MongoDB could not be reached. Check Atlas DNS, network access, credentials, and server selection logs.',
-    mongodb_configuration_invalid: 'The MongoDB URI or client configuration is invalid. Check server configuration without sharing the URI.',
-    mongodb_server_selection_timeout: 'No MongoDB server was selected before the timeout. Check Atlas SRV DNS, network access, and the Atlas IP access list.',
-    mongodb_network_timeout: 'MongoDB connected but did not respond before the network timeout. Check connectivity and server load.',
-    mongodb_connection_lost: 'The MongoDB connection was interrupted. Check Atlas availability and network stability.',
-    mongodb_authentication_failed: 'MongoDB rejected the configured database credentials.',
-    mongodb_authorization_failed: 'MongoDB credentials connected but lack permission for this operation or database.',
-    mongodb_query_timeout: 'MongoDB could not finish this query before its execution limit.',
-    mongodb_operation_failed: 'MongoDB rejected an operation. Check the sanitized server log for this request ID.',
+    postgresql_query_timeout: 'The PostgreSQL query exceeded its time limit. Narrow the date range or choose a branch.',
+    postgresql_unavailable: 'The API server could not complete the PostgreSQL request.',
+
     internal_api_configuration_incomplete: 'Internal API encryption or signing configuration is incomplete.',
-    synchronization_disabled: 'Synchronization is disabled. Aggregate data is not served until sync is enabled and verified.',
-    historical_snapshot_incomplete: 'MongoDB is missing a completed historical snapshot. Changing filters cannot resolve this. Check Synchronization for backfill progress.',
-    worker_heartbeat_missing_or_stale: 'The synchronization worker heartbeat is missing or stale.',
-    reconciliation_missing_or_stale: 'A recent reconciliation has not verified the MongoDB snapshot.',
-    reconciliation_gaps: 'Reconciliation found source records missing or stale in MongoDB.',
-    synchronization_event_retry_pending: 'The worker reported a synchronization event that is still failing.',
-    journal_backlog: 'Journal replay is behind the configured synchronization window.',
     internal_api_operation_failed: 'The backend operation failed. Check the sanitized server error log for this request ID.',
     response_encryption_unavailable: 'The API could not encrypt this response. Check the server key configuration.',
 };
@@ -55,7 +41,7 @@ const errorDetail = (status, body) => {
     return `${ERROR_LABELS[status] || 'The request failed.'}${backend ? ` ${backend}` : ''}`;
 };
 
-export default function ApiTesterPanel({ clients = [], branches = [], branchesTruncated = false, apiEnabled, sync, onOpenSync }) {
+export default function ApiTesterPanel({ clients = [], branches = [], branchesTruncated = false, apiEnabled }) {
     const [selectedClientId, setSelectedClientId] = useState('');
     const [clientId, setClientId] = useState('');
     const [secret, setSecret] = useState('');
@@ -230,7 +216,6 @@ export default function ApiTesterPanel({ clients = [], branches = [], branchesTr
     preview.search = queryString().toString();
     const command = url => "curl -X GET -H 'X-Client-ID: CLIENT_ID' -H 'X-API-Secret: API_SECRET' '" + url + "'";
     const curl = result ? command(result.url) : '';
-    const missingSnapshot = sync?.mongodb === 'up' && sync.snapshot_state === null && chosen.id !== 'health';
     const scopeDenied = selectedClient && !selectedClient.permissions?.includes(chosen.id);
     const apiBlocked = apiEnabled !== true;
 
@@ -239,12 +224,7 @@ export default function ApiTesterPanel({ clients = [], branches = [], branchesTr
             <div><p className="text-xs font-semibold uppercase tracking-[0.15em] text-primary">Company API</p><h2 className="mt-1 text-xl font-semibold text-text-primary">API Explorer</h2><p className="mt-1 text-sm text-text-secondary">Send a real authenticated request and inspect the encrypted or decrypted response.</p></div>
             <Badge tone={selectedClient?.active && !selectedClient.revoked_at ? 'good' : selectedClient ? 'bad' : 'neutral'}>{selectedClient ? (selectedClient.revoked_at ? 'Client revoked' : selectedClient.active ? 'Client active' : 'Client disabled') : 'Select a client'}</Badge>
         </div>
-        {apiBlocked && <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-950 dark:text-amber-200"><p className="font-semibold">{apiEnabled === false ? 'Company API is disabled' : 'Company API status is unavailable'}</p><p className="mt-1">{apiEnabled === false ? 'The backend returns 404 before checking client credentials or MongoDB. MongoDB being connected does not enable the Company API.' : 'Refresh system status to verify the server feature flag before sending a request.'}</p></div>}
-        {!apiBlocked && missingSnapshot && <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
-            <strong>Call data is not ready.</strong> MongoDB is connected, but no historical snapshot was reported.
-            {sync.control_exists === false && ' Journal capture has not been initialized.'}
-            {onOpenSync && <button type="button" className="ml-2 font-semibold underline" onClick={onOpenSync}>View synchronization</button>}
-        </div>}
+        {apiBlocked && <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-950 dark:text-amber-200"><p className="font-semibold">{apiEnabled === false ? 'Company API is disabled' : 'Company API status is unavailable'}</p><p className="mt-1">{apiEnabled === false ? 'The backend returns 404 before checking client credentials.' : 'Refresh system status to verify the server feature flag before sending a request.'}</p></div>}
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
             <Card title="Request" description="Credentials remain in page memory. They are sent only in request headers and cleared when you leave this tab." className="min-w-0">
                 <form onChange={event => {

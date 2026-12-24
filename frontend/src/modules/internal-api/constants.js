@@ -12,7 +12,7 @@ export const API_ENDPOINTS = [
     { id: 'unique-numbers-history', path: 'unique-numbers/history/', category: 'Call data', methods: 'GET', description: 'List call history for one international phone number.', filters: { locations: ['country_id', 'state_id', 'city_id', 'area_id', 'branch_id'], callType: true, phone: true, phoneRequired: true, date: true, pagination: true } },
     { id: 'analytics-daily', path: 'analytics/daily/', category: 'Analytics', methods: 'GET', description: 'Return daily call totals for the selected date range.', filters: { locations: ['country_id', 'state_id', 'city_id', 'area_id', 'branch_id'], callType: true, phone: true, date: true } },
     { id: 'search', path: 'search/', category: 'Discovery', methods: 'GET', description: 'Search calls, branches, and locations by name or international phone prefix.', filters: { locations: ['country_id', 'state_id', 'city_id', 'area_id', 'branch_id'], callType: true, search: true, category: true, date: true, pagination: true } },
-    { id: 'health', path: 'health/', category: 'System', methods: 'GET', description: 'Check company API and MongoDB reachability.', filters: {} },
+    { id: 'health', path: 'health/', category: 'System', methods: 'GET', description: 'Check company API and PostgreSQL reachability.', filters: {} },
 ];
 
 export const DATE_PRESETS = ['today', 'yesterday', 'last_7_days', 'last_30_days', 'this_week', 'last_week', 'this_month', 'last_month', 'custom'];

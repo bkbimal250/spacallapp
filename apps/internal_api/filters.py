@@ -1,5 +1,6 @@
 import re
 from datetime import datetime, timedelta, timezone
+from uuid import UUID
 
 
 ID_FIELDS = ("country_id", "state_id", "city_id", "area_id", "branch_id")
@@ -40,6 +41,11 @@ def parse_filters(params, client, endpoint=None):
             parts = [piece.strip() for item in values for piece in item.split(",")]
             if len(parts) > 50 or any(not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", piece) for piece in parts):
                 raise ValueError(f"Invalid {field}")
+            if field != "country_id":
+                try:
+                    parts = [str(UUID(piece)) for piece in parts]
+                except ValueError as exc:
+                    raise ValueError(f"Invalid {field}") from exc
             result[field] = list(dict.fromkeys(parts))
     call_type = params.get("call_type")
     if call_type:
@@ -71,7 +77,7 @@ def parse_filters(params, client, endpoint=None):
         "last_30_days": (today - timedelta(days=29), today + timedelta(days=1)),
         "this_week": (weekday, weekday + timedelta(days=7)),
         "last_week": (weekday - timedelta(days=7), weekday),
-        "this_month": (month, (month + timedelta(days=32)).replace(day=1)),
+        "this_month": (month, (month + timedelta(days=31)).replace(day=1)),
         "last_month": (previous_month, month),
     }
     if preset and preset not in ranges and preset != "custom":
@@ -82,33 +88,30 @@ def parse_filters(params, client, endpoint=None):
                 raise ValueError("Invalid date")
             start = datetime.fromisoformat(params["date_from"]).replace(tzinfo=timezone.utc)
             end = datetime.fromisoformat(params["date_to"]).replace(tzinfo=timezone.utc) + timedelta(days=1)
-        except (KeyError, ValueError) as exc:
+        except (KeyError, ValueError, OverflowError) as exc:
             raise ValueError("Use date_from/date_to as YYYY-MM-DD") from exc
     elif preset:
         start, end = ranges[preset]
     else:
         start = end = None
     if start:
-        if end <= start or (end - start).days > client.max_date_range_days:
+        if end <= start or (end - start).days > min(366, client.max_date_range_days):
             raise ValueError("Date range exceeds client limit")
         result["date_from"] = start.isoformat()
         result["date_to"] = end.isoformat()
     return result
 
 
-def mongo_query(filters, client):
-    from .security import scope_query
-    query = scope_query(client)
-    for field in ID_FIELDS:
-        if field in filters:
-            values = filters[field]
-            if field == "branch_id" and not client.all_branches:
-                values = list(set(values) & set(str(value) for value in client.branch_ids))
-            query[field] = {"$in": values}
-    if "call_type" in filters:
-        query["call_type"] = filters["call_type"]
-    if "phone_number" in filters:
-        query["normalized_phone_number"] = filters["phone_number"]
-    if "date_from" in filters:
-        query["call_time"] = {"$gte": datetime.fromisoformat(filters["date_from"]), "$lt": datetime.fromisoformat(filters["date_to"])}
-    return query
+def country_id(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def normalize_phone(number, country):
+    if not number or not re.fullmatch(r"\+?[0-9 ()-]+", number):
+        return None
+    digits = re.sub(r"[^0-9]", "", number)
+    if number.startswith("+") and 8 <= len(digits) <= 15:
+        return "+" + digits
+    if country == "India" and len(digits) == 10 and digits[0] in "6789":
+        return "+91" + digits
+    return None
