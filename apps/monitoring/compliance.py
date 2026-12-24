@@ -58,8 +58,8 @@ class DeviceComplianceService:
         return state
 
     @staticmethod
-    def check_device(device):
-        state = DeviceComplianceService.state_for(device)
+    def check_device(device, state=None):
+        state = state if state is not None else DeviceComplianceService.state_for(device)
         health = getattr(device, "health", None)
         now = timezone.now()
 
@@ -126,8 +126,8 @@ class DeviceComplianceService:
         DeviceComplianceService.send_admin_email(device, state.status, reason)
 
     @staticmethod
-    def mark_fcm_valid(device):
-        state = DeviceComplianceService.state_for(device)
+    def mark_fcm_valid(device, state=None):
+        state = state if state is not None else DeviceComplianceService.state_for(device)
         changed = False
         if state.fcm_invalid:
             state.fcm_invalid = False
@@ -141,8 +141,8 @@ class DeviceComplianceService:
         return state
 
     @staticmethod
-    def mark_device_time_wrong(device, skew_seconds):
-        state = DeviceComplianceService.state_for(device)
+    def mark_device_time_wrong(device, skew_seconds, state=None):
+        state = state if state is not None else DeviceComplianceService.state_for(device)
         reason = (
             "Device clock is different from server time. Ask branch/user to enable "
             "Automatic Date & Time and Automatic Time Zone."
@@ -155,8 +155,8 @@ class DeviceComplianceService:
         return state
 
     @staticmethod
-    def mark_device_time_ok(device):
-        state = DeviceComplianceService.state_for(device)
+    def mark_device_time_ok(device, state=None):
+        state = state if state is not None else DeviceComplianceService.state_for(device)
         if state.device_time_wrong:
             state.device_time_wrong = False
             state.save(update_fields=["device_time_wrong", "updated_at"])

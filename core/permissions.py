@@ -22,7 +22,18 @@ class IsDevice(permissions.BasePermission):
     Allows access only to authenticated devices.
     """
     def has_permission(self, request, view):
-        return bool(request.auth and hasattr(request.auth, 'device_id'))
+        from apps.devices.models import Device
+
+        device = request.auth
+        return bool(
+            isinstance(device, Device)
+            and request.user is device
+            and device.pk
+            and device.device_id
+            and device.is_registered
+            and device.is_active
+            and not device.is_blocked
+        )
 
 class IsAdmin(permissions.BasePermission):
     """

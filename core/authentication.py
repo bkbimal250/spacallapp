@@ -138,15 +138,9 @@ class DeviceAuthentication(authentication.BaseAuthentication):
             raise _auth_failed("Invalid Device Credentials", "missing_device_headers", context)
 
         try:
-            device = Device.objects.only(
-                "id",
-                "device_id",
-                "secret_key",
-                "is_active",
-                "is_blocked",
-                "is_registered",
-                "branch_id",
-            ).get(device_id=device_id)
+            # Heartbeat/sync use most Device fields and branch metadata. Deferring
+            # them here caused one additional SELECT for each accessed field.
+            device = Device.objects.select_related("branch").get(device_id=device_id)
         except Device.DoesNotExist:
             logger.warning(
                 "Device auth failed: unknown device_id",
@@ -154,7 +148,7 @@ class DeviceAuthentication(authentication.BaseAuthentication):
             )
             raise _auth_failed("Invalid Device Credentials", "unknown_device_id", context)
 
-        if not device.secret_key or not hmac.compare_digest(device.secret_key, secret_key):
+        if not device.secret_key or not hmac.compare_digest(device.secret_key.encode("utf-8"), secret_key.encode("utf-8")):
             logger.warning(
                 "Device auth failed: invalid secret_key",
                 extra={**context, "has_stored_secret": bool(device.secret_key)},

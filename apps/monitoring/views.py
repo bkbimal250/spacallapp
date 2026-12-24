@@ -213,6 +213,9 @@ class DeviceHeartbeatView(views.APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if isinstance(exc, exceptions.APIException):
+            return super().handle_exception(exc)
+
         logger.exception(
             "Heartbeat endpoint failed",
             extra={
@@ -338,6 +341,11 @@ class DeviceHeartbeatView(views.APIView):
 
         # Update or create device health record
         health, _ = DeviceHealth.objects.get_or_create(device=device)
+        previous_health = {
+            field.attname: getattr(health, field.attname)
+            for field in health._meta.concrete_fields
+        }
+        was_offline = was_offline or not health.is_online
         health.is_online = True
         health.last_heartbeat = now
 
@@ -490,7 +498,13 @@ class DeviceHeartbeatView(views.APIView):
                 "Battery Restricted: unrestricted battery is not enabled for MasterCall.",
             )
 
-        health.save()
+        # Avoid overwriting fields updated concurrently by call-log sync.
+        changed_fields = [
+            field.name for field in health._meta.concrete_fields
+            if not field.primary_key and getattr(health, field.attname) != previous_health[field.attname]
+        ]
+        health.save(update_fields=[*changed_fields, "updated_at"])
+        device.health = health
 
         # A successful heartbeat proves the app is installed and running again.
         resolved_count = self._resolve_events_safely(
@@ -504,13 +518,14 @@ class DeviceHeartbeatView(views.APIView):
 
         try:
             from .compliance import DeviceComplianceService
+            compliance_state = DeviceComplianceService.state_for(device)
             if fcm_token:
-                DeviceComplianceService.mark_fcm_valid(device)
+                DeviceComplianceService.mark_fcm_valid(device, state=compliance_state)
             if device_time_wrong is True:
-                DeviceComplianceService.mark_device_time_wrong(device, device_time_skew_seconds)
+                DeviceComplianceService.mark_device_time_wrong(device, device_time_skew_seconds, state=compliance_state)
             elif device_time_wrong is False:
-                DeviceComplianceService.mark_device_time_ok(device)
-            DeviceComplianceService.check_device(device)
+                DeviceComplianceService.mark_device_time_ok(device, state=compliance_state)
+            DeviceComplianceService.check_device(device, state=compliance_state)
         except Exception:
             logger.exception("Failed to update device compliance after heartbeat")
 

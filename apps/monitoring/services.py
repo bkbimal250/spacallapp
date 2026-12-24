@@ -1,3 +1,5 @@
+import asyncio
+import sys
 import logging
 from datetime import timedelta
 
@@ -12,6 +14,22 @@ from apps.notifications.services import NotificationService
 from .models import DeviceEvent
 
 logger = logging.getLogger(__name__)
+
+
+async def _send_groups(channel_layer, groups, payload):
+    # One event loop and one deadline for the entire fan-out, not per group.
+    await asyncio.wait_for(
+        asyncio.gather(*(channel_layer.group_send(group, payload) for group in set(groups))),
+        timeout=2.0,
+    )
+
+
+def _broadcast_groups(groups, payload):
+    if sys.is_finalizing():
+        return
+    channel_layer = get_channel_layer()
+    if channel_layer is not None:
+        async_to_sync(_send_groups)(channel_layer, groups, payload)
 
 
 EVENT_NOTIFICATION_COPY = {
@@ -120,9 +138,7 @@ class MonitoringAlertService:
                 },
             }
 
-            channel_layer = get_channel_layer()
-            for group in set(groups):
-                async_to_sync(channel_layer.group_send)(group, payload)
+            _broadcast_groups(groups, payload)
         except Exception:
             logger.exception("Failed to broadcast monitoring event", extra={"event_id": str(event.id)})
 
@@ -157,9 +173,7 @@ class MonitoringAlertService:
                     },
                 },
             }
-            channel_layer = get_channel_layer()
-            for group in set(groups):
-                async_to_sync(channel_layer.group_send)(group, payload)
+            _broadcast_groups(groups, payload)
         except Exception:
             logger.exception("Failed to broadcast monitoring device status", extra={"device_id": str(device.id)})
 
@@ -284,9 +298,11 @@ class MonitoringAlertService:
 
     @staticmethod
     def raise_event(device, event_type, description, notify=True, dedupe_active=True):
+        changed = False
         if dedupe_active:
             event, created = MonitoringAlertService._get_or_create_active_event(device, event_type, description)
             if not created and event.description != description:
+                changed = True
                 event.description = description
                 event.save(update_fields=["description", "updated_at"])
         else:
@@ -301,7 +317,7 @@ class MonitoringAlertService:
             if notify:
                 MonitoringAlertService._notify_recipients(event)
             MonitoringAlertService._broadcast(event, "created")
-        else:
+        elif changed:
             MonitoringAlertService._broadcast(event, "updated")
         return event
 
@@ -314,8 +330,13 @@ class MonitoringAlertService:
             resolved=False,
         )
         events = list(queryset)
-        queryset.update(resolved=True, resolved_at=now)
+        if events:
+            # Only resolve the rows read above, including their notifications.
+            DeviceEvent.objects.filter(pk__in=[event.pk for event in events]).update(
+                resolved=True, resolved_at=now
+            )
         for event in events:
+            event.device = device
             event.resolved = True
             event.resolved_at = now
             MonitoringAlertService._broadcast(event, "resolved")
