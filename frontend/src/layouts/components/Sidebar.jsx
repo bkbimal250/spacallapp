@@ -20,6 +20,7 @@ import {
     Contact,
     MapPinned,
     Globe2,
+    KeyRound,
     X
 } from 'lucide-react';
 
@@ -166,6 +167,12 @@ const Sidebar = ({ collapsed = false, mobileOpen = false, onMobileClose }) => {
 
                     </Link>
 
+                )}
+                {user?.role === 'super_admin' && (
+                    <Link to={ROUTES.INTERNAL_API} onClick={onMobileClose} className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-text-secondary hover:bg-card hover:text-text-primary ${collapsed ? 'lg:justify-center lg:px-2' : ''}`}>
+                        <KeyRound size={18} className="shrink-0" />
+                        <span className={`whitespace-nowrap text-sm font-medium ${collapsed ? 'lg:hidden' : ''}`}>Internal API Management</span>
+                    </Link>
                 )}
 
             </nav>

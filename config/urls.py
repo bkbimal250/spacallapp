@@ -24,6 +24,8 @@ from apps.webLead.views import WidgetScriptView
 from apps.monitoring.views import PlatformHealthView
 
 urlpatterns = [
+    path("api/internal/v1/", include("apps.internal_api.urls")),
+    path("api/admin/internal-api/", include("apps.internal_api.management_urls")),
     path("admin/", admin.site.urls),
     path("health/", PlatformHealthView.as_view(), name="health"),
     # Swagger API Documentation

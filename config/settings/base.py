@@ -38,6 +38,7 @@ CORS_ALLOW_ALL_ORIGINS = env.bool("CORS_ALLOW_ALL_ORIGINS", default=True)
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
 
 CORS_ALLOW_HEADERS = ["*"]
+CORS_EXPOSE_HEADERS = ["X-Request-ID"]
 
 CORS_ALLOW_METHODS = [
     "DELETE",
@@ -90,6 +91,7 @@ INSTALLED_APPS = [
     "apps.bots",
     "apps.locations",
     "apps.webLead",
+    "apps.internal_api",
 ]
 
 
@@ -301,6 +303,29 @@ CELERY_TASK_ROUTES = ("config.task_routes.route_project_task",)
 CELERY_TASK_CREATE_MISSING_QUEUES = False
 from kombu import Queue
 CELERY_TASK_QUEUES = (Queue(CELERY_TASK_DEFAULT_QUEUE),)
+
+# No Mongo connection is created by settings or Django startup.
+INTERNAL_API_ENABLED = env.bool("INTERNAL_API_ENABLED", default=False)
+INTERNAL_SYNC_ENABLED = env.bool("INTERNAL_SYNC_ENABLED", default=False)
+INTERNAL_MONGODB_URI = env("INTERNAL_MONGODB_URI", default="")
+INTERNAL_MONGODB_DATABASE = env("INTERNAL_MONGODB_DATABASE", default="mastercall_internal")
+INTERNAL_MONGODB_MAX_POOL_SIZE = env.int("INTERNAL_MONGODB_MAX_POOL_SIZE", default=20)
+INTERNAL_MONGODB_MIN_POOL_SIZE = env.int("INTERNAL_MONGODB_MIN_POOL_SIZE", default=0)
+INTERNAL_MONGODB_CONNECT_TIMEOUT_MS = env.int("INTERNAL_MONGODB_CONNECT_TIMEOUT_MS", default=10000)
+INTERNAL_MONGODB_SERVER_SELECTION_TIMEOUT_MS = env.int("INTERNAL_MONGODB_SERVER_SELECTION_TIMEOUT_MS", default=15000)
+INTERNAL_MONGODB_SOCKET_TIMEOUT_MS = env.int("INTERNAL_MONGODB_SOCKET_TIMEOUT_MS", default=10000)
+INTERNAL_SYNC_INTERVAL_SECONDS = env.int("INTERNAL_SYNC_INTERVAL_SECONDS", default=30)
+INTERNAL_SYNC_BATCH_SIZE = env.int("INTERNAL_SYNC_BATCH_SIZE", default=1000)
+INTERNAL_SYNC_JOURNAL_RETENTION_DAYS = env.int("INTERNAL_SYNC_JOURNAL_RETENTION_DAYS", default=30)
+INTERNAL_SYNC_QUEUE = env("INTERNAL_SYNC_QUEUE", default="internal_api_sync")
+INTERNAL_API_DEFAULT_PAGE_SIZE = env.int("INTERNAL_API_DEFAULT_PAGE_SIZE", default=50)
+INTERNAL_API_MAX_PAGE_SIZE = env.int("INTERNAL_API_MAX_PAGE_SIZE", default=200)
+INTERNAL_API_ENCRYPTION_ENABLED = env.bool("INTERNAL_API_ENCRYPTION_ENABLED", default=True)
+INTERNAL_API_MASTER_KEY = env("INTERNAL_API_MASTER_KEY", default="")
+INTERNAL_API_CURSOR_SIGNING_KEY = env("INTERNAL_API_CURSOR_SIGNING_KEY", default="")
+INTERNAL_API_AUDIT_RETENTION_DAYS = env.int("INTERNAL_API_AUDIT_RETENTION_DAYS", default=30)
+if INTERNAL_API_ENABLED or INTERNAL_SYNC_ENABLED:
+    CELERY_TASK_QUEUES += (Queue(INTERNAL_SYNC_QUEUE),)
 CELERY_WORKER_CONCURRENCY = 1
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_WORKER_ETA_TASK_LIMIT = 100  # Celery >= 5.6; bound countdown tasks in memory.
@@ -362,6 +387,28 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': 300.0,  # 5 minutes
     },
 }
+if INTERNAL_SYNC_ENABLED:
+    CELERY_BEAT_SCHEDULE["internal-api-incremental"] = {
+        "task": "apps.internal_api.tasks.incremental_sync",
+        "schedule": INTERNAL_SYNC_INTERVAL_SECONDS,
+        "options": {"queue": INTERNAL_SYNC_QUEUE},
+    }
+    CELERY_BEAT_SCHEDULE["internal-api-reconcile"] = {
+        "task": "apps.internal_api.tasks.reconcile",
+        "schedule": 300.0,
+        "options": {"queue": INTERNAL_SYNC_QUEUE},
+    }
+    CELERY_BEAT_SCHEDULE["internal-api-journal-retention"] = {
+        "task": "apps.internal_api.tasks.cleanup_journal",
+        "schedule": 3600.0,
+        "options": {"queue": INTERNAL_SYNC_QUEUE},
+    }
+if INTERNAL_API_ENABLED:
+    CELERY_BEAT_SCHEDULE["internal-api-audit-retention"] = {
+        "task": "apps.internal_api.tasks.cleanup_audit",
+        "schedule": 86400.0,
+        "options": {"queue": INTERNAL_SYNC_QUEUE},
+    }
 
 # Caching (Redis)
 CACHES = {
