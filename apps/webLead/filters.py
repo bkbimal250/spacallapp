@@ -61,7 +61,7 @@ class WebsiteLeadFilter(BaseDateFilter):
         return queryset.filter(
             Q(customer_name__icontains=value)
             | Q(phone__icontains=value)
-            | Q(address__icontains=value)
+            | Q(service__name__icontains=value)
             | Q(website_name__icontains=value)
             | Q(form_key__icontains=value)
         )

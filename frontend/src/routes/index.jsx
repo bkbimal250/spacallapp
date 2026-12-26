@@ -27,6 +27,7 @@ const Locations = lazy(() => import('../modules/locations/locations'));
 const NotificationList = lazy(() => import('../modules/notifications/pages/NotificationList'));
 const WebLeadsDashboard = lazy(() => import('../modules/webleads/pages/WebLeadsDashboard'));
 const WebsiteFormsPage = lazy(() => import('../modules/webleads/pages/WebsiteFormsPage'));
+const WebsiteServicesPage = lazy(() => import('../modules/webleads/pages/WebsiteServicesPage'));
 const WebsiteFormCreatePage = lazy(() => import('../modules/webleads/pages/WebsiteFormCreatePage'));
 const WebsiteFormDetailPage = lazy(() => import('../modules/webleads/pages/WebsiteFormDetailPage'));
 const WebsiteFormEditPage = lazy(() => import('../modules/webleads/pages/WebsiteFormEditPage'));
@@ -74,6 +75,9 @@ export const AppRoutes = () => {
                         <Route path="/web-leads" element={<Navigate to={ROUTES.WEB_LEADS_DASHBOARD} replace />} />
                         <Route path={ROUTES.WEB_LEADS_DASHBOARD} element={<WebLeadsDashboard />} />
                         <Route path={ROUTES.WEB_LEADS_FORMS} element={<WebsiteFormsPage />} />
+                        <Route element={<RoleRoute allowedRoles={['admin', 'super_admin']} />}>
+                            <Route path={ROUTES.WEB_LEADS_SERVICES} element={<WebsiteServicesPage />} />
+                        </Route>
                         <Route path={ROUTES.WEB_LEADS_FORM_CREATE} element={<WebsiteFormCreatePage />} />
                         <Route path={ROUTES.WEB_LEADS_FORM_DETAIL} element={<WebsiteFormDetailPage />} />
                         <Route path={ROUTES.WEB_LEADS_FORM_EDIT} element={<WebsiteFormEditPage />} />

@@ -4,6 +4,7 @@ from apps.branches.models import Branch
 from apps.accounts.models.user import User
 
 from .models import (
+    Services,
     WebsiteFormConfiguration,
     WebsiteLead,
     WebsiteLeadActivity,
@@ -12,7 +13,6 @@ from .models import (
 from .services import generate_form_key
 from .validators import (
     normalize_phone,
-    sanitize_text,
     validate_form_key,
     validate_required_text,
     validate_short_text,
@@ -81,7 +81,18 @@ class WebsiteFormConfigurationSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class ServiceOptionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Services
+        fields = ["id", "name"]
+
+
 class PublicWebsiteFormConfigSerializer(serializers.ModelSerializer):
+    services = serializers.SerializerMethodField()
+
+    def get_services(self, obj):
+        return ServiceOptionSerializer(Services.objects.all(), many=True).data
+
     class Meta:
         model = WebsiteFormConfiguration
         fields = [
@@ -98,31 +109,28 @@ class PublicWebsiteFormConfigSerializer(serializers.ModelSerializer):
             "submit_button_text",
             "success_message",
             "is_active",
+            "services",
         ]
 
 
 class WebsiteLeadSubmitSerializer(serializers.Serializer):
     form_key = serializers.CharField()
-    name = serializers.CharField()
-    phone = serializers.CharField()
-    address = serializers.CharField(max_length=20)
-    notes = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    name = serializers.CharField(max_length=150)
+    phone = serializers.CharField(max_length=20)
+    service_id = serializers.PrimaryKeyRelatedField(
+        source="service", queryset=Services.objects.all()
+    )
+    appointment_date = serializers.DateField(input_formats=["%Y-%m-%d"])
     submitted_from_url = serializers.URLField(required=False, allow_blank=True, max_length=1000)
 
     def validate_form_key(self, value):
         return validate_form_key(value)
 
     def validate_name(self, value):
-        return validate_required_text(value, "name")
+        return validate_short_text(value, "name", max_length=150, required=True)
 
     def validate_phone(self, value):
         return normalize_phone(value)
-
-    def validate_address(self, value):
-        return validate_short_text(value, "address", max_length=20, required=True)
-
-    def validate_notes(self, value):
-        return validate_short_text(value, "notes", max_length=20, required=False)
 
     def validate_submitted_from_url(self, value):
         return validate_url(value, required=False)
@@ -139,6 +147,8 @@ class WebsiteLeadSubmitSerializer(serializers.Serializer):
 
 
 class WebsiteLeadListSerializer(serializers.ModelSerializer):
+    service_id = serializers.IntegerField(read_only=True)
+    service_name = serializers.CharField(source="service.name", read_only=True, allow_null=True)
     branch_name = serializers.CharField(source="branch.spa_name", read_only=True)
     form_title = serializers.CharField(source="form_configuration.form_title", read_only=True)
 
@@ -148,8 +158,9 @@ class WebsiteLeadListSerializer(serializers.ModelSerializer):
             "id",
             "customer_name",
             "phone",
-            "address",
-            "notes",
+            "service_id",
+            "service_name",
+            "appointment_date",
             "website_name",
             "website_url",
             "form_key",
@@ -164,13 +175,15 @@ class WebsiteLeadListSerializer(serializers.ModelSerializer):
 
 
 class WebsiteLeadDetailSerializer(serializers.ModelSerializer):
+    service_id = serializers.IntegerField(read_only=True)
+    service_name = serializers.CharField(source="service.name", read_only=True, allow_null=True)
     branch_name = serializers.CharField(source="branch.spa_name", read_only=True)
     assigned_to_name = serializers.CharField(source="assigned_to.full_name", read_only=True)
     form_title = serializers.CharField(source="form_configuration.form_title", read_only=True)
 
     class Meta:
         model = WebsiteLead
-        fields = "__all__"
+        exclude = ["address", "notes", "service"]
 
 
 class WebsiteLeadUpdateSerializer(serializers.ModelSerializer):

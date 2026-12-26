@@ -19,7 +19,6 @@ from .models import (
     WebsiteLeadRoutingStatus,
     WebsiteLeadStatus,
 )
-from .validators import normalize_phone, sanitize_text
 
 logger = logging.getLogger(__name__)
 
@@ -178,7 +177,7 @@ def send_website_lead_notification(lead):
 def create_website_lead_from_submission(validated_data, request=None):
     form_key = validated_data["form_key"]
     config = WebsiteFormConfiguration.objects.select_related("branch").get(form_key=form_key)
-    phone = normalize_phone(validated_data["phone"])
+    phone = validated_data["phone"]
     is_duplicate = detect_duplicate_lead(phone, form_key)
 
     with transaction.atomic():
@@ -188,10 +187,10 @@ def create_website_lead_from_submission(validated_data, request=None):
             website_name=config.website_name,
             website_url=config.website_url,
             form_key=config.form_key,
-            customer_name=sanitize_text(validated_data["name"]),
+            customer_name=validated_data["name"],
             phone=phone,
-            address=sanitize_text(validated_data["address"]),
-            notes=sanitize_text(validated_data.get("notes", "")),
+            service=validated_data["service"],
+            appointment_date=validated_data["appointment_date"],
             submitted_from_url=validated_data.get("submitted_from_url", "") or "",
             referrer_url=(request.META.get("HTTP_REFERER", "") if request else ""),
             ip_address=get_client_ip(request) if request else None,

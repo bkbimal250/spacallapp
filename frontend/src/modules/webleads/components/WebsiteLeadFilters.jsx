@@ -22,7 +22,7 @@ const WebsiteLeadFilters = ({ onFilter, pendingOnly = false, initialFilters = EM
                     allPlaceholder="All branches"
                     placeholder="Search branch, area, or city"
                 />
-                <input className="rounded-lg border border-border bg-background px-3 py-2 text-sm" placeholder="Name, phone, address" value={filters.search || ''} onChange={(e) => update('search', e.target.value)} />
+                <input className="rounded-lg border border-border bg-background px-3 py-2 text-sm" placeholder="Name, phone, service" value={filters.search || ''} onChange={(e) => update('search', e.target.value)} />
                 <input className="rounded-lg border border-border bg-background px-3 py-2 text-sm" placeholder="Website name" value={filters.website_name || ''} onChange={(e) => update('website_name', e.target.value)} />
                 <input className="rounded-lg border border-border bg-background px-3 py-2 text-sm" placeholder="Website URL" value={filters.website_url || ''} onChange={(e) => update('website_url', e.target.value)} />
                 <input className="rounded-lg border border-border bg-background px-3 py-2 text-sm" placeholder="Form key" value={filters.form_key || ''} onChange={(e) => update('form_key', e.target.value)} />

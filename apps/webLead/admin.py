@@ -1,6 +1,7 @@
 from django.contrib import admin
 
 from .models import (
+    Services,
     WebsiteFormConfiguration,
     WebsiteFormDailyStats,
     WebsiteLead,
@@ -16,12 +17,18 @@ class WebsiteFormConfigurationAdmin(admin.ModelAdmin):
     readonly_fields = ("created_at", "updated_at")
 
 
+@admin.register(Services)
+class ServicesAdmin(admin.ModelAdmin):
+    search_fields = ("name",)
+
+
 @admin.register(WebsiteLead)
 class WebsiteLeadAdmin(admin.ModelAdmin):
     list_display = (
         "customer_name",
         "phone",
-        "address",
+        "service",
+        "appointment_date",
         "website_name",
         "branch",
         "status",
@@ -30,7 +37,8 @@ class WebsiteLeadAdmin(admin.ModelAdmin):
         "created_at",
     )
     list_filter = ("status", "routing_status", "notification_status", "branch", "created_at")
-    search_fields = ("customer_name", "phone", "address", "website_name", "form_key")
+    search_fields = ("customer_name", "phone", "service__name", "website_name", "form_key")
+    exclude = ("address", "notes")
     readonly_fields = ("created_at", "updated_at")
 
 

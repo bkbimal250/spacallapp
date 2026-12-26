@@ -8,6 +8,7 @@ from .views import (
     WebsiteLeadAssignView,
     WebsiteLeadBranchAnalyticsView,
     WebsiteLeadFormAnalyticsView,
+    WebsiteLeadServiceListCreateView,
     WebsiteLeadSubmitView,
     WebsiteLeadViewSet,
     WebsiteLeadWebsiteAnalyticsView,
@@ -18,6 +19,7 @@ router.register("configurations", WebsiteFormConfigurationViewSet, basename="web
 router.register("leads", WebsiteLeadViewSet, basename="web-leads")
 
 urlpatterns = [
+    path("services/", WebsiteLeadServiceListCreateView.as_view(), name="web-lead-services"),
     path("submit/", WebsiteLeadSubmitView.as_view(), name="web-lead-submit"),
     path("config/<str:form_key>/", PublicWebsiteFormConfigView.as_view(), name="web-lead-public-config"),
     path("leads/<uuid:pk>/assign/", WebsiteLeadAssignView.as_view(), name="web-lead-assign"),

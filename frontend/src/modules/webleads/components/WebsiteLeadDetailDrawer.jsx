@@ -18,8 +18,8 @@ const DetailContent = ({ lead }) => (
             <section className="grid gap-4 md:grid-cols-2">
                 <Row label="Customer Name" value={lead?.customer_name} />
                 <div><Row label="Phone" value={lead?.phone} />{lead?.phone && <CopyButton value={lead.phone} label="Copy phone" className="mt-2" />}</div>
-                <Row label="Address" value={lead?.address} />
-                <Row label="Notes" value={lead?.notes} />
+                <Row label="Service" value={lead?.service_name} />
+                <Row label="Appointment date" value={lead?.appointment_date} />
             </section>
             <section className="grid gap-4 md:grid-cols-2">
                 <Row label="Website Name" value={lead?.website_name} />

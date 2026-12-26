@@ -5,6 +5,8 @@ from django.utils import timezone
 from core.models.base import BaseModel
 from core.models.timestamped import TimeStampedModel
 
+from .validators import mobile_number_validator
+
 
 class WebsiteLeadStatus(models.TextChoices):
     NEW = "new", "New"
@@ -94,6 +96,18 @@ class WebsiteFormConfiguration(BaseModel, TimeStampedModel):
         return f"{self.website_name} ({self.form_key}) - {branch_name}"
 
 
+class Services(models.Model):
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        ordering = ["name", "id"]
+        verbose_name = "Service"
+        verbose_name_plural = "Services"
+
+    def __str__(self):
+        return self.name
+
+
 class WebsiteLead(BaseModel, TimeStampedModel):
     form_configuration = models.ForeignKey(
         WebsiteFormConfiguration,
@@ -113,10 +127,17 @@ class WebsiteLead(BaseModel, TimeStampedModel):
     website_url = models.URLField(max_length=500)
     form_key = models.CharField(max_length=80, db_index=True)
 
+
     customer_name = models.CharField(max_length=150)
-    phone = models.CharField(max_length=20, db_index=True)
-    address = models.CharField(max_length=20)
+    phone = models.CharField(max_length=20, db_index=True, validators=[mobile_number_validator])
+    address = models.CharField(max_length=20, blank=True)
     notes = models.CharField(max_length=20, blank=True)
+
+    # Historical leads predate these required submission fields.
+    service = models.ForeignKey(
+        Services, null=True, on_delete=models.CASCADE, related_name="website_leads"
+    )
+    appointment_date = models.DateField(null=True)
 
     submitted_from_url = models.URLField(max_length=1000, blank=True)
     referrer_url = models.URLField(max_length=1000, blank=True)

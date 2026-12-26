@@ -2,6 +2,9 @@ import axiosInstance from '../../shared/services/axiosInstance';
 
 const base = '/web-leads';
 
+export const getWebsiteServices = (options) => axiosInstance.get(`${base}/services/`, options);
+export const createWebsiteService = (name) => axiosInstance.post(`${base}/services/`, { name });
+
 export const getWebsiteForms = (params) => axiosInstance.get(`${base}/configurations/`, { params });
 export const createWebsiteForm = (payload) => axiosInstance.post(`${base}/configurations/`, payload);
 export const getWebsiteForm = (id) => axiosInstance.get(`${base}/configurations/${id}/`);
@@ -19,7 +22,7 @@ export const getWebLeadBranchAnalytics = (params) => axiosInstance.get(`${base}/
 export const getWebLeadWebsiteAnalytics = (params) => axiosInstance.get(`${base}/analytics/websites/`, { params });
 export const getWebLeadFormAnalytics = (params) => axiosInstance.get(`${base}/analytics/forms/`, { params });
 
-export const getPublicFormConfig = (formKey) => axiosInstance.get(`${base}/config/${formKey}/`);
+export const getPublicFormConfig = (formKey, options) => axiosInstance.get(`${base}/config/${encodeURIComponent(formKey)}/`, options);
 
 export const webLeadsAPI = {
     getWebsiteForms,

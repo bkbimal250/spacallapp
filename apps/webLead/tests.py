@@ -9,6 +9,7 @@ from apps.branches.models import Branch
 
 from .analytics import overview, website_analytics
 from .models import (
+    Services,
     WebsiteFormConfiguration,
     WebsiteLead,
     WebsiteLeadRoutingStatus,
@@ -20,6 +21,7 @@ class WebsiteLeadFlowTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
+        self.service = Services.objects.create(name="Massage")
         self.branch = Branch.objects.create(
             spa_name="Auric Spa Vadodara",
             code="AURIC-VAD",
@@ -67,8 +69,8 @@ class WebsiteLeadFlowTests(TestCase):
                     "form_key": config.form_key,
                     "name": f"Rahul {index}",
                     "phone": f"98765432{index:02d}",
-                    "address": "Alkapuri",
-                    "notes": "Today",
+                    "service_id": self.service.pk,
+                    "appointment_date": "2027-01-15",
                 },
                 format="json",
             )
@@ -99,30 +101,58 @@ class WebsiteLeadFlowTests(TestCase):
         self.assertIn("website_name", response.data)
         self.assertNotIn("branch", response.data)
         self.assertNotIn("created_by", response.data)
+        self.assertEqual(response.data["services"], [{"id": self.service.pk, "name": "Massage"}])
 
-    def test_address_and_notes_length_are_enforced(self):
+    def test_submission_requires_valid_phone_service_and_appointment_date(self):
         config = self.make_config(1)
         payload = {
             "form_key": config.form_key,
             "name": "Rahul",
             "phone": "9876543210",
-            "address": "This address is too long",
-            "notes": "Today",
+            "service_id": self.service.pk,
+            "appointment_date": "2027-01-15",
         }
-        response = self.client.post("/api/v1/web-leads/submit/", payload, format="json")
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("address", response.data)
+        for field, value in [
+            ("phone", "1000000000"),
+            ("phone", "9870001234"),
+            ("phone", "9999999999"),
+            ("service_id", self.service.pk + 1),
+            ("appointment_date", "2027-02-30"),
+        ]:
+            with self.subTest(field=field, value=value):
+                response = self.client.post(
+                    "/api/v1/web-leads/submit/", {**payload, field: value}, format="json"
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.data)
 
-        payload["address"] = "Alkapuri"
-        payload["notes"] = "This note is too long"
-        response = self.client.post("/api/v1/web-leads/submit/", payload, format="json")
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("notes", response.data)
+        for field in ["service_id", "appointment_date"]:
+            with self.subTest(missing=field):
+                incomplete = payload.copy()
+                del incomplete[field]
+                response = self.client.post("/api/v1/web-leads/submit/", incomplete, format="json")
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.data)
+
+    def test_admin_can_add_service_to_public_catalog(self):
+        url = "/api/v1/web-leads/services/"
+        self.client.force_authenticate(self.manager)
+        self.assertEqual(self.client.post(url, {"name": "Facial"}, format="json").status_code, 403)
+
+        self.client.force_authenticate(self.admin)
+        response = self.client.post(url, {"name": "Facial"}, format="json")
+        self.assertEqual(response.status_code, 201)
+        created = response.data
+        self.assertIn(created, self.client.get(url).data)
+
+        config = self.make_config(1)
+        response = APIClient().get(f"/api/v1/web-leads/config/{config.form_key}/")
+        self.assertIn(created, response.data["services"])
 
     def test_invalid_and_inactive_form_key_reject_submission(self):
         response = self.client.post(
             "/api/v1/web-leads/submit/",
-            {"form_key": "frm_missing_1234", "name": "Rahul", "phone": "9876543210", "address": "Alkapuri"},
+            {"form_key": "frm_missing_1234", "name": "Rahul", "phone": "9876543210", "service_id": self.service.pk, "appointment_date": "2027-01-15"},
             format="json",
         )
         self.assertEqual(response.status_code, 400)
@@ -130,7 +160,7 @@ class WebsiteLeadFlowTests(TestCase):
         config = self.make_config(2, is_active=False)
         response = self.client.post(
             "/api/v1/web-leads/submit/",
-            {"form_key": config.form_key, "name": "Rahul", "phone": "9876543210", "address": "Alkapuri"},
+            {"form_key": config.form_key, "name": "Rahul", "phone": "9876543210", "service_id": self.service.pk, "appointment_date": "2027-01-15"},
             format="json",
         )
         self.assertEqual(response.status_code, 400)
@@ -139,7 +169,7 @@ class WebsiteLeadFlowTests(TestCase):
     def test_duplicate_same_form_is_marked_but_different_form_is_allowed(self, _notify):
         first = self.make_config(1)
         second = self.make_config(2)
-        payload = {"name": "Rahul", "phone": "9876543210", "address": "Alkapuri"}
+        payload = {"name": "Rahul", "phone": "9876543210", "service_id": self.service.pk, "appointment_date": "2027-01-15"}
 
         for form_key in [first.form_key, first.form_key, second.form_key]:
             response = self.client.post(
@@ -163,7 +193,7 @@ class WebsiteLeadFlowTests(TestCase):
         config = self.make_config(1, branch=None)
         response = self.client.post(
             "/api/v1/web-leads/submit/",
-            {"form_key": config.form_key, "name": "Rahul", "phone": "9876543210", "address": "Alkapuri"},
+            {"form_key": config.form_key, "name": "Rahul", "phone": "9876543210", "service_id": self.service.pk, "appointment_date": "2027-01-15"},
             format="json",
         )
 
@@ -190,7 +220,7 @@ class WebsiteLeadFlowTests(TestCase):
         for config in [own_config, other_config]:
             response = self.client.post(
                 "/api/v1/web-leads/submit/",
-                {"form_key": config.form_key, "name": "Rahul", "phone": "9876543210", "address": "Alkapuri"},
+                {"form_key": config.form_key, "name": "Rahul", "phone": "9876543210", "service_id": self.service.pk, "appointment_date": "2027-01-15"},
                 format="json",
             )
             self.assertEqual(response.status_code, 201)

@@ -2,12 +2,16 @@ import re
 from html import escape
 from urllib.parse import urlparse
 
-from django.core.validators import URLValidator
+from django.core.validators import RegexValidator, URLValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 
 FORM_KEY_RE = re.compile(r"^frm_[a-z0-9_]{4,70}$")
+mobile_number_validator = RegexValidator(
+    regex=r"\A(?![0-9]*000)(?!([6-9])\1{9}\Z)[6-9][0-9]{9}\Z",
+    message="Enter a 10-digit mobile number starting with 6, 7, 8, or 9, without three consecutive zeros or all identical digits.",
+)
 
 
 def sanitize_text(value):
@@ -18,11 +22,15 @@ def sanitize_text(value):
 
 
 def normalize_phone(phone):
-    digits = re.sub(r"\D", "", phone or "")
-    if len(digits) == 12 and digits.startswith("91"):
-        digits = digits[-10:]
-    if len(digits) < 10 or len(digits) > 15:
-        raise serializers.ValidationError("Enter a valid phone number.")
+    digits = re.sub(r"[ ().-]", "", phone or "")
+    if len(digits) == 13 and digits.startswith("+91"):
+        digits = digits[3:]
+    elif len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    try:
+        mobile_number_validator(digits)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(exc.messages) from exc
     return digits
 
 

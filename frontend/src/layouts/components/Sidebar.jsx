@@ -30,6 +30,7 @@ const Sidebar = ({ collapsed = false, mobileOpen = false, onMobileClose }) => {
     const dispatch = useDispatch();
     const navigate = useNavigate();
     const location = useLocation();
+    const canManageServices = ['admin', 'super_admin'].includes(user?.role);
 
     const handleLogout = () => {
         removeToken();
@@ -56,6 +57,7 @@ const Sidebar = ({ collapsed = false, mobileOpen = false, onMobileClose }) => {
             children: [
                 { to: ROUTES.WEB_LEADS_DASHBOARD, label: 'Dashboard' },
                 { to: ROUTES.WEB_LEADS_FORMS, label: 'Website Forms' },
+                ...(canManageServices ? [{ to: ROUTES.WEB_LEADS_SERVICES, label: 'Services' }] : []),
                 { to: ROUTES.WEB_LEADS_LEADS, label: 'Website Leads' },
                 { to: ROUTES.WEB_LEADS_PENDING, label: 'Pending Leads' },
                 { to: ROUTES.WEB_LEADS_ANALYTICS, label: 'Analytics' },
@@ -105,7 +107,9 @@ const Sidebar = ({ collapsed = false, mobileOpen = false, onMobileClose }) => {
 
                 {navItems.map((item) => {
 
-                    const isActive = location.pathname === item.to || (item.to !== ROUTES.DASHBOARD && location.pathname.startsWith(item.to));
+                    const activePath = item.children ? '/web-leads' : item.to;
+                    const isActive = location.pathname === item.to ||
+                        (item.to !== ROUTES.DASHBOARD && location.pathname.startsWith(activePath + '/'));
 
                     return (
                         <div key={item.to}>

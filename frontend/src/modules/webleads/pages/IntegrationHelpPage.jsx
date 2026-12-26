@@ -13,8 +13,8 @@ const IntegrationHelpPage = () => (
             <div className="grid gap-2 text-sm text-text-secondary sm:grid-cols-2">
                 <span>Name required</span>
                 <span>Phone required</span>
-                <span>Address required, max 20 characters</span>
-                <span>Notes optional, max 20 characters</span>
+                <span>Service required</span>
+                <span>Appointment date required</span>
             </div>
         </section>
         <section className="rounded-xl border border-border bg-card p-5">
@@ -26,7 +26,7 @@ const IntegrationHelpPage = () => (
                 <li>Backend identifies everything using form_key.</li>
                 <li>Every website should have its own form_key.</li>
                 <li>One branch can have 10+ websites.</li>
-                <li>Customer fields are fixed: name, phone, address, notes.</li>
+                <li>Admins can add service names under Website Leads → Services.</li>
             </ul>
         </section>
     </div>

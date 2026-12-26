@@ -5,7 +5,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
-from rest_framework import filters, permissions, status, viewsets
+from rest_framework import filters, generics, permissions, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -14,6 +14,7 @@ from apps.common.utils import apply_branch_filter
 from . import analytics
 from .filters import WebsiteFormConfigurationFilter, WebsiteLeadFilter
 from .models import (
+    Services,
     WebsiteFormConfiguration,
     WebsiteLead,
     WebsiteLeadNotificationStatus,
@@ -22,6 +23,7 @@ from .models import (
 from .permissions import IsAdminOrSuperAdmin, IsSuperAdmin, IsWebLeadConfigurationUser, IsWebLeadUser
 from .serializers import (
     PublicWebsiteFormConfigSerializer,
+    ServiceOptionSerializer,
     WebsiteFormConfigurationSerializer,
     WebsiteLeadAssignSerializer,
     WebsiteLeadDetailSerializer,
@@ -113,6 +115,13 @@ class WebsiteFormConfigurationViewSet(viewsets.ModelViewSet):
         )
 
 
+class WebsiteLeadServiceListCreateView(generics.ListCreateAPIView):
+    permission_classes = [IsAdminOrSuperAdmin]
+    queryset = Services.objects.all()
+    serializer_class = ServiceOptionSerializer
+    pagination_class = None
+
+
 class PublicWebsiteFormConfigView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -151,7 +160,7 @@ class WebsiteLeadViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "patch", "delete", "head", "options"]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_class = WebsiteLeadFilter
-    search_fields = ["customer_name", "phone", "address", "website_name", "form_key"]
+    search_fields = ["customer_name", "phone", "service__name", "website_name", "form_key"]
     ordering_fields = ["created_at", "updated_at", "status", "website_name"]
     ordering = ["-created_at"]
 
@@ -171,7 +180,7 @@ class WebsiteLeadViewSet(viewsets.ModelViewSet):
         if getattr(self, "swagger_fake_view", False):
             return WebsiteLead.objects.none()
         qs = WebsiteLead.objects.select_related(
-            "branch", "form_configuration", "assigned_to"
+            "branch", "form_configuration", "assigned_to", "service"
         ).all()
         user = self.request.user
         if getattr(user, "role", None) in ["super_admin", "admin"]:

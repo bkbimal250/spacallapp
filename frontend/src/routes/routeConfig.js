@@ -45,6 +45,7 @@ export const ROUTES = {
     NOTIFICATIONS: '/notifications',
     WEB_LEADS_DASHBOARD: '/web-leads/dashboard',
     WEB_LEADS_FORMS: '/web-leads/forms',
+    WEB_LEADS_SERVICES: '/web-leads/services',
     WEB_LEADS_FORM_CREATE: '/web-leads/forms/create',
     WEB_LEADS_FORM_DETAIL: '/web-leads/forms/:id',
     WEB_LEADS_FORM_EDIT: '/web-leads/forms/:id/edit',

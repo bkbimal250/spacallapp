@@ -34,7 +34,7 @@
     }
 
     var base = apiBase(script);
-    fetch(base + "/api/v1/web-leads/config/" + encodeURIComponent(formKey) + "/")
+    fetch(base + "/api/v1/web-leads/config/" + encodeURIComponent(formKey) + "/", { cache: "no-store" })
       .then(function (response) {
         if (!response.ok) throw new Error("Unable to load form.");
         return response.json();
@@ -51,10 +51,10 @@
         mount.innerHTML =
           '<form class="mc-weblead-form">' +
           '<h3 class="mc-weblead-title"></h3>' +
-          '<input name="name" type="text" required placeholder="Name" autocomplete="name">' +
-          '<input name="phone" type="tel" required placeholder="Phone" autocomplete="tel">' +
-          '<input name="address" type="text" required maxlength="20" placeholder="Address">' +
-          '<input name="notes" type="text" maxlength="20" placeholder="Notes">' +
+          '<input name="name" type="text" required maxlength="150" placeholder="Name" autocomplete="name">' +
+          '<input name="phone" type="tel" required maxlength="20" placeholder="Phone" autocomplete="tel">' +
+          '<label>Service<select name="service_id" required><option value="">Select a service</option></select></label>' +
+          '<label>Appointment date<input name="appointment_date" type="date" required></label>' +
           '<button type="submit"></button>' +
           '<div class="mc-weblead-error" aria-live="polite"></div>' +
           '<div class="mc-weblead-success" aria-live="polite"></div>' +
@@ -65,6 +65,19 @@
         var submit = mount.querySelector("button");
         var success = mount.querySelector(".mc-weblead-success");
 
+        var serviceSelect = form.elements.namedItem("service_id");
+        config.services.forEach(function (service) {
+          var option = document.createElement("option");
+          option.value = service.id;
+          option.textContent = service.name;
+          serviceSelect.appendChild(option);
+        });
+        if (!config.services.length || !config.is_active) {
+          serviceSelect.disabled = true;
+          submit.disabled = true;
+          renderError(mount, config.is_active ? "No services are available." : "This form is closed.");
+        }
+
         title.textContent = config.form_title || "Book Appointment";
         submit.textContent = config.submit_button_text || "Submit";
         form.style.cssText =
@@ -72,7 +85,7 @@
           ";border-radius:" + radius + ";background:" + background + ";color:" + text +
           ";font-family:" + font + ",Arial,sans-serif;display:grid;gap:12px;";
         title.style.cssText = "margin:0 0 4px;font-size:20px;line-height:1.25;color:" + text + ";";
-        Array.prototype.forEach.call(form.querySelectorAll("input"), function (input) {
+        Array.prototype.forEach.call(form.querySelectorAll("input, select"), function (input) {
           input.style.cssText =
             "box-sizing:border-box;width:100%;padding:11px 12px;border:1px solid #d7d7d7;border-radius:8px;font:inherit;color:" +
             text + ";background:#fff;";
@@ -92,10 +105,10 @@
 
           var payload = {
             form_key: formKey,
-            name: form.name.value,
-            phone: form.phone.value,
-            address: form.address.value,
-            notes: form.notes.value,
+            name: form.elements.namedItem("name").value,
+            phone: form.elements.namedItem("phone").value,
+            service_id: serviceSelect.value,
+            appointment_date: form.elements.namedItem("appointment_date").value,
             submitted_from_url: window.location.href
           };
 
@@ -115,8 +128,9 @@
               form.reset();
             })
             .catch(function (error) {
-              var message = error.message || error.detail || "Please check the form and try again.";
-              if (error.form_key) message = error.form_key;
+              var message = error.phone || error.service_id || error.appointment_date ||
+                error.name || error.form_key || error.message || error.detail ||
+                "Please check the form and try again.";
               renderError(mount, Array.isArray(message) ? message[0] : message);
             })
             .finally(function () {

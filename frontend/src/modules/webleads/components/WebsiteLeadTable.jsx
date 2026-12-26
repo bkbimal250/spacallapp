@@ -12,9 +12,21 @@ const quickStatuses = ['contacted', 'converted', 'rejected'];
 const WebsiteLeadTable = ({ leads, onView, onStatus, onAssign, onDelete, canAssign = false, canDelete = false, pendingOnly = false }) => {
     const columns = [
         { header: 'Customer Name', render: (row) => <span className="font-semibold">{row.customer_name}</span> },
-        { header: 'Phone', render: (row) => <div className="flex items-center gap-2"><span>{row.phone}</span><CopyButton value={row.phone} label="Phone" /></div> },
-        { header: 'Address', accessor: 'address' },
-        { header: 'Notes', render: (row) => row.notes || '-' },
+        {
+            header: 'Phone',
+            render: (row) => (
+                <div className="flex items-center gap-2">
+                    <span>{row.phone}</span>
+                    <CopyButton
+                        label="Copy Leads"
+                        className="whitespace-nowrap"
+                        value={`name:${row.customer_name}\nphone:${row.phone}\n**Branch**: ${row.branch_name || 'Unassigned'}`}
+                    />
+                </div>
+            ),
+        },
+        { header: 'Service', render: (row) => row.service_name || '-' },
+        { header: 'Appointment date', render: (row) => row.appointment_date || '-' },
         { header: 'Website Name', accessor: 'website_name' },
         { header: 'Website URL', render: (row) => <a className="inline-flex items-center gap-1 text-primary" href={row.website_url} target="_blank" rel="noreferrer">Open<ExternalLink size={13} /></a> },
         { header: 'Branch/Spa', render: (row) => row.branch_name || 'Unassigned' },
