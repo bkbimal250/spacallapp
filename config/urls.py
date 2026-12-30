@@ -50,6 +50,7 @@ urlpatterns = [
     path("api/v1/bots/", include("apps.bots.urls")),
     path("api/v1/locations/", include("apps.locations.urls")),
     path("api/v1/web-leads/", include("apps.webLead.urls")),
+    path("api/v1/cmfeedback/", include("apps.cmfeedback.urls")),
     path("forms/widget.js", WidgetScriptView.as_view(), name="web-lead-widget-js"),
 ]
 

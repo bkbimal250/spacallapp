@@ -20,6 +20,7 @@ import {
     Contact,
     MapPinned,
     Globe2,
+    ClipboardList,
     KeyRound,
     X
 } from 'lucide-react';
@@ -65,6 +66,7 @@ const Sidebar = ({ collapsed = false, mobileOpen = false, onMobileClose }) => {
             ],
         },
         { to: ROUTES.NOTIFICATIONS, label: 'Notifications', icon: Bell },
+        { to: ROUTES.CM_FEEDBACK, label: 'CM Feedback', icon: ClipboardList },
     ];
 
     return (

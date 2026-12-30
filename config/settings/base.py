@@ -91,6 +91,7 @@ INSTALLED_APPS = [
     "apps.bots",
     "apps.locations",
     "apps.webLead",
+    "apps.cmfeedback",
     "apps.internal_api",
 ]
 

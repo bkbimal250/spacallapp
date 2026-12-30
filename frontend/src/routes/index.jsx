@@ -37,6 +37,7 @@ const PendingWebsiteLeadsPage = lazy(() => import('../modules/webleads/pages/Pen
 const WebLeadAnalyticsPage = lazy(() => import('../modules/webleads/pages/WebLeadAnalyticsPage'));
 const BranchWebsitePerformancePage = lazy(() => import('../modules/webleads/pages/BranchWebsitePerformancePage'));
 const IntegrationHelpPage = lazy(() => import('../modules/webleads/pages/IntegrationHelpPage'));
+const CMFeedbackPage = lazy(() => import('../modules/cmfeedback/CMFeedbackPage'));
 
 
 
@@ -87,6 +88,7 @@ export const AppRoutes = () => {
                         <Route path={ROUTES.WEB_LEADS_ANALYTICS} element={<WebLeadAnalyticsPage />} />
                         <Route path={ROUTES.WEB_LEADS_BRANCH_PERFORMANCE} element={<BranchWebsitePerformancePage />} />
                         <Route path={ROUTES.WEB_LEADS_INTEGRATION_HELP} element={<IntegrationHelpPage />} />
+                        <Route path={ROUTES.CM_FEEDBACK} element={<CMFeedbackPage />} />
 
                         {/* Super Admin Only Routes */}
                         <Route element={<RoleRoute allowedRoles={['super_admin']} />}>

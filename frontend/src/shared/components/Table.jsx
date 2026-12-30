@@ -5,6 +5,7 @@ const Table = memo(({
     columns,
     data = [],
     onRowClick,
+    rowClassName,
     selectable = false,
     selectedIds = [],
     onSelectionChange,
@@ -115,7 +116,7 @@ const Table = memo(({
                                     className={`transition duration-150 ${onRowClick
                                         ? 'cursor-pointer hover:bg-background/70'
                                         : ''
-                                        } ${isSelected ? 'bg-primary/10' : ''}`}
+                                        } ${isSelected ? 'bg-primary/10' : ''} ${rowClassName?.(row) || ''}`}
                                 >
                                     {selectable && (
                                         <td className="px-4 py-3">
