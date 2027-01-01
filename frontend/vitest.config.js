@@ -6,7 +6,7 @@ export default defineConfig({
     test: {
         environment: 'jsdom',
         setupFiles: ['./src/modules/internal-api/tests/setup.js'],
-        include: ['src/modules/internal-api/**/*.test.{js,jsx}'],
+        include: ['src/modules/internal-api/**/*.test.{js,jsx}', 'src/modules/cmfeedback/**/*.test.{js,jsx}'],
         clearMocks: true,
     },
 });

@@ -1,5 +1,7 @@
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Exists, F, OuterRef, Q, Subquery, Sum
+from datetime import timedelta
+
+from django.db.models import Count, Exists, F, Min, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -11,11 +13,12 @@ from apps.branches.models import Branch
 from apps.common.utils import get_branch_filter_ids
 from core.pagination import StandardResultsSetPagination
 
-from .models import COUNT_FIELDS, DailyFeedback
+from .models import COUNT_FIELDS, DailyFeedback, MINIMUM_REQUIRED_SUBMISSIONS, MAXIMUM_SUBMISSIONS
 from .serializers import CRMFeedbackDetailSerializer, CRMFeedbackSerializer
 
 
 class ReportFilters(serializers.Serializer):
+    period = serializers.ChoiceField(choices=["today", "yesterday", "custom", "all"], required=False)
     start_date = serializers.DateField(required=False)
     end_date = serializers.DateField(required=False)
     country = serializers.CharField(max_length=120, required=False)
@@ -28,6 +31,16 @@ class ReportFilters(serializers.Serializer):
 
     def validate(self, attrs):
         today = timezone.localdate()
+        period = attrs.get("period")
+        if period and period != "custom" and ("start_date" in attrs or "end_date" in attrs):
+            raise serializers.ValidationError("Date bounds are only supported for a custom period.")
+        if period == "custom" and not {"start_date", "end_date"}.issubset(attrs):
+            raise serializers.ValidationError("Select both custom dates.")
+        if period in ("today", "yesterday"):
+            day = today - timedelta(days=1 if period == "yesterday" else 0)
+            attrs["start_date"] = attrs["end_date"] = day
+        if period == "all":
+            return attrs
         attrs["start_date"] = attrs.get("start_date", attrs.get("end_date", today))
         attrs["end_date"] = attrs.get("end_date", today)
         if attrs["start_date"] > attrs["end_date"] or attrs["end_date"] > today:
@@ -73,7 +86,14 @@ class CRMFeedbackView(APIView):
     def filters(self, request):
         serializer = ReportFilters(data=request.query_params)
         serializer.is_valid(raise_exception=True)
-        return serializer.validated_data
+        filters = serializer.validated_data
+        if filters.get("period") == "all":
+            branches = scoped_branches(request.user)
+            first_date = DailyFeedback.objects.filter(branch__in=branches).aggregate(first=Min("feedback_date"))["first"]
+            today = timezone.localdate()
+            filters["start_date"] = min(first_date or today, today)
+            filters["end_date"] = today
+        return filters
 
 
 class FeedbackRecordsView(CRMFeedbackView):
@@ -87,10 +107,17 @@ class FeedbackRecordsView(CRMFeedbackView):
             records = records.filter(manager_id=filters["manager"])
         if filters.get("status") == "pending":
             records = records.none()
-        totals = records.aggregate(**{field: Sum(field, default=0) for field in COUNT_FIELDS})
+        # Counts are daily snapshots. Use only the latest snapshot per branch/day for totals.
+        later = DailyFeedback.objects.filter(branch_id=OuterRef("branch_id"),
+            feedback_date=OuterRef("feedback_date"), submission_sequence__gt=OuterRef("submission_sequence"))
+        totals = records.filter(~Exists(later)).aggregate(**{field: Sum(field, default=0) for field in COUNT_FIELDS})
+        day_count = DailyFeedback.objects.filter(branch_id=OuterRef("branch_id"),
+            feedback_date=OuterRef("feedback_date")).order_by().values("branch_id").annotate(
+                n=Count("pk")).values("n")
+        records = records.annotate(daily_submission_count=Subquery(day_count))
         return self.list_response(
             request, records, lambda page: CRMFeedbackSerializer(page, many=True).data,
-            totals=totals, start_date=filters["start_date"], end_date=filters["end_date"],
+            totals=totals, totals_basis="latest_branch_day_snapshot", start_date=filters["start_date"], end_date=filters["end_date"],
         )
 
 
@@ -130,9 +157,13 @@ class FeedbackBranchReportView(CRMFeedbackView):
             )))
         submissions = DailyFeedback.objects.filter(
             branch_id=OuterRef("pk"), feedback_date__range=(start, end)
+        ).order_by().values("branch_id").annotate(total=Count("feedback_date", distinct=True)).values("total")
+        total_submissions = DailyFeedback.objects.filter(
+            branch_id=OuterRef("pk"), feedback_date__range=(start, end)
         ).order_by().values("branch_id").annotate(total=Count("pk")).values("total")
         branches = branches.annotate(
             submitted_days=Coalesce(Subquery(submissions), 0),
+            submission_count=Coalesce(Subquery(total_submissions), 0),
             pending_days=days - F("submitted_days"),
         ).order_by("spa_name", "pk")
         if filters.get("status") == "submitted":
@@ -141,7 +172,15 @@ class FeedbackBranchReportView(CRMFeedbackView):
             branches = branches.filter(pending_days__gt=0)
         counts = branches.aggregate(submitted=Sum("submitted_days", default=0), branches=Count("pk"))
         totals = {"submitted_days": counts["submitted"], "pending_days": counts["branches"] * days - counts["submitted"]}
+        histogram = dict.fromkeys(range(MAXIMUM_SUBMISSIONS + 1), 0)
+        groups = DailyFeedback.objects.filter(branch__in=branches, feedback_date__range=(start, end)).order_by().values(
+            "branch_id", "feedback_date").annotate(n=Count("pk"))
+        for group in groups.iterator():
+            histogram[group["n"]] += 1
+        histogram[0] = totals["pending_days"]
         return self.list_response(
-            request, branches.values("id", "spa_name", "submitted_days", "pending_days"), list,
-            totals=totals, start_date=start, end_date=end,
+            request, branches.values("id", "spa_name", "submitted_days", "pending_days", "submission_count"), list,
+            totals=totals, submission_distribution=histogram,
+            minimum_required_submissions=MINIMUM_REQUIRED_SUBMISSIONS,
+            start_date=start, end_date=end,
         )

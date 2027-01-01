@@ -8,6 +8,9 @@ from core.models import BaseModel
 
 
 EDIT_WINDOW = timedelta(minutes=30)
+SUBMISSION_COOLDOWN = timedelta(hours=4)
+MINIMUM_REQUIRED_SUBMISSIONS = 1
+MAXIMUM_SUBMISSIONS = 4
 COUNT_FIELDS = (
     "total_calls",
     "cheap_other_calls",
@@ -28,6 +31,8 @@ class DailyFeedback(BaseModel):
     manager_name = models.CharField(max_length=255)
     device = models.ForeignKey("devices.Device", on_delete=models.PROTECT)
     feedback_date = models.DateField(db_index=True)
+    submission_sequence = models.PositiveSmallIntegerField(default=1)
+    request_key = models.UUIDField(null=True, blank=True, editable=False)
     submitted_at = models.DateTimeField(default=timezone.now, editable=False)
     updated_at = models.DateTimeField(auto_now=True)
     source = models.CharField(max_length=16, default="android", editable=False)
@@ -45,8 +50,11 @@ class DailyFeedback(BaseModel):
         ordering = ["-feedback_date", "-submitted_at", "-pk"]
         constraints = [
             models.UniqueConstraint(
-                fields=["branch", "feedback_date"], name="cmfeedback_unique_branch_day"
-            )
+                fields=["branch", "feedback_date", "submission_sequence"], name="cmfeedback_unique_day_sequence"
+            ),
+            models.CheckConstraint(check=models.Q(submission_sequence__gte=1, submission_sequence__lte=4),
+                                   name="cmfeedback_sequence_range"),
+            models.UniqueConstraint(fields=["branch", "request_key"], name="cmfeedback_unique_request"),
         ]
 
     @property

@@ -49,3 +49,9 @@ connect_api_android.md/
 android_web_connect.md/
 api_end_points.md/
 api_end_points.md
+# Local build and environment files
+.env.*
+!.env.example
+!.env.*.example
+build/
+*.tsbuildinfo

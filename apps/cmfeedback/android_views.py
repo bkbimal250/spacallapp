@@ -1,3 +1,8 @@
+from datetime import datetime, time, timedelta
+from math import ceil
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -7,9 +12,36 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.authentication import DeviceAuthentication, SessionAwareJWTAuthentication
+from apps.branches.models import Branch
 
-from .models import DailyFeedback, EDIT_WINDOW, FeedbackEdit
-from .serializers import AndroidFeedbackSerializer, FeedbackInputSerializer
+from .models import (DailyFeedback, EDIT_WINDOW, FEEDBACK_FIELDS, FeedbackEdit,
+                     MAXIMUM_SUBMISSIONS, MINIMUM_REQUIRED_SUBMISSIONS, SUBMISSION_COOLDOWN)
+from .serializers import AndroidFeedbackSerializer, AndroidFeedbackSummarySerializer, FeedbackInputSerializer
+
+BUSINESS_TZ = ZoneInfo("Asia/Kolkata")
+
+
+def feedback_status(branch_id, user_id, now):
+    day = now.astimezone(BUSINESS_TZ).date()
+    rows = list(DailyFeedback.objects.filter(branch_id=branch_id, feedback_date=day)
+                .order_by("submission_sequence"))
+    count = len(rows)
+    last = rows[-1].submitted_at if rows else None
+    midnight = datetime.combine(day + timedelta(days=1), time.min, BUSINESS_TZ)
+    next_at = min(last + SUBMISSION_COOLDOWN, midnight) if last and count < MAXIMUM_SUBMISSIONS else midnight
+    can_submit = count < MAXIMUM_SUBMISSIONS and (not last or now >= last + SUBMISSION_COOLDOWN)
+    remaining = 0 if can_submit else max(0, ceil((next_at - now).total_seconds()))
+    return {
+        "feedback_date": day, "submitted_count": count, "maximum_submissions": MAXIMUM_SUBMISSIONS,
+        "minimum_required_submissions": MINIMUM_REQUIRED_SUBMISSIONS,
+        "remaining_submissions": max(0, MAXIMUM_SUBMISSIONS - count),
+        "daily_requirement_completed": count >= MINIMUM_REQUIRED_SUBMISSIONS,
+        "can_submit": can_submit, "can_submit_today": can_submit,
+        "last_submitted_at": last, "next_allowed_at": (last + SUBMISSION_COOLDOWN if last else None) if can_submit else next_at,
+        "cooldown_remaining_seconds": remaining, "server_time": now,
+        "submission_sequence": count + 1 if count < MAXIMUM_SUBMISSIONS else None,
+        "today_submissions": AndroidFeedbackSummarySerializer(rows, many=True, context={"user_id": user_id}).data,
+    }
 
 
 class AndroidFeedbackView(APIView):
@@ -29,33 +61,55 @@ class AndroidFeedbackView(APIView):
         now = timezone.now()
         branch_feedback = DailyFeedback.objects.filter(branch_id=self.device.branch_id)
         recent = branch_feedback.filter(manager=request.user, submitted_at__gt=now - EDIT_WINDOW)
+        acknowledged_key = None
+        try:
+            key = UUID(request.headers.get("Idempotency-Key", ""))
+        except (ValueError, TypeError, AttributeError):
+            key = None
+        if key and branch_feedback.filter(manager=request.user, request_key=key).exists():
+            acknowledged_key = str(key)
         return Response({
-            "server_time": now.isoformat(),
-            "can_submit_today": not branch_feedback.filter(feedback_date=timezone.localdate(now)).exists(),
-            "results": AndroidFeedbackSerializer(recent, many=True).data,
+            **feedback_status(self.device.branch_id, request.user.pk, now),
+            "acknowledged_request_key": acknowledged_key,
+            "results": AndroidFeedbackSerializer(recent, many=True, context={"user_id": request.user.pk}).data,
         })
 
+    @transaction.atomic
     def post(self, request):
         serializer = FeedbackInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        key = request.headers.get("Idempotency-Key")
+        if key:
+            try:
+                key = UUID(key)
+            except (ValueError, TypeError, AttributeError):
+                return Response({"code": "invalid_request_key", "detail": "Invalid submission request key."}, status=400)
+        # Lock the branch even when no feedback exists. All managers/devices share this lock.
+        Branch.all_objects.select_for_update().get(pk=self.device.branch_id)
         now = timezone.now()
-        feedback, created = DailyFeedback.objects.get_or_create(
-            branch_id=self.device.branch_id,
-            feedback_date=timezone.localdate(now),
-            defaults={
-                **serializer.validated_data,
-                "manager": request.user,
-                "manager_name": request.user.full_name,
-                "device": self.device,
-                "submitted_at": now,
-            },
+        if key:
+            existing = DailyFeedback.objects.filter(branch_id=self.device.branch_id, request_key=key).first()
+            if existing:
+                if existing.manager_id != request.user.pk or any(
+                    getattr(existing, field) != serializer.validated_data.get(field, "") for field in FEEDBACK_FIELDS
+                ):
+                    return Response({"code": "request_key_conflict", "detail": "Submission key already used."}, status=409)
+                return Response(AndroidFeedbackSerializer(existing, context={"user_id": request.user.pk}).data)
+        state = feedback_status(self.device.branch_id, request.user.pk, now)
+        if not state["can_submit"]:
+            limit = state["submitted_count"] >= MAXIMUM_SUBMISSIONS
+            return Response({
+                "code": "daily_limit" if limit else "cooldown",
+                "detail": "Daily submission limit reached." if limit else "Wait four hours between submissions.",
+                "next_allowed_at": state["next_allowed_at"], "server_time": now,
+            }, status=status.HTTP_409_CONFLICT)
+        feedback = DailyFeedback.objects.create(
+            **serializer.validated_data, branch_id=self.device.branch_id, feedback_date=state["feedback_date"],
+            submission_sequence=state["submission_sequence"], request_key=key, manager=request.user,
+            manager_name=request.user.full_name, device=self.device, submitted_at=now,
         )
-        if not created:
-            return Response(
-                {"detail": "Daily feedback has already been submitted for this branch."},
-                status=status.HTTP_409_CONFLICT,
-            )
-        return Response(AndroidFeedbackSerializer(feedback).data, status=status.HTTP_201_CREATED)
+        return Response(AndroidFeedbackSerializer(feedback, context={"user_id": request.user.pk}).data,
+                        status=status.HTTP_201_CREATED)
 
 
 class AndroidFeedbackEditView(AndroidFeedbackView):
@@ -68,7 +122,7 @@ class AndroidFeedbackEditView(AndroidFeedbackView):
             pk=pk, manager=request.user, branch_id=self.device.branch_id,
         )
         if timezone.now() >= feedback.editable_until:
-            raise PermissionDenied("The 30-minute edit window has ended.")
+            return Response({"code": "edit_expired", "detail": "The 30-minute edit window has ended."}, status=403)
 
         serializer = FeedbackInputSerializer(feedback, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
@@ -84,4 +138,4 @@ class AndroidFeedbackEditView(AndroidFeedbackView):
             FeedbackEdit.objects.create(
                 feedback=feedback, editor=request.user, editor_name=request.user.full_name, changes=changes
             )
-        return Response(AndroidFeedbackSerializer(feedback).data)
+        return Response(AndroidFeedbackSerializer(feedback, context={"user_id": request.user.pk}).data)
